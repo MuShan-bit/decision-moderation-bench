@@ -64,6 +64,41 @@
   </div>
 
   <main class="layout">
+    <!-- ============ 版本展示台 & 本地结果导入（GitHub Pages 静态模式 / 本地均可用） ============ -->
+    <section class="panel showcase-panel" id="showcasePanel" aria-labelledby="showcaseTitle">
+      <div class="panel-head">
+        <div class="panel-title">
+          <h2 id="showcaseTitle">测评展示台 · 版本与结果导入</h2>
+          <p class="hint" id="showcaseHint">切换历次发布日期版本查看官方全量测评，或导入本地 CLI 产出的 JSON 结果直接可视化渲染与对比</p>
+        </div>
+        <div class="showcase-links" id="showcaseLinks">
+          <a class="btn ghost sm" id="releaseLinkBtn" href="https://github.com/MuShan-bit/decision-moderation-bench/releases" target="_blank" rel="noopener noreferrer">GitHub Releases ↗</a>
+        </div>
+      </div>
+
+      <div class="showcase-bar">
+        <label class="field" id="versionField" hidden>
+          <span>发布版本</span>
+          <select id="versionSelect"></select>
+        </label>
+        <label class="field">
+          <span>数据集筛选</span>
+          <select id="historyDatasetFilter">
+            <option value="all">全部数据集</option>
+          </select>
+        </label>
+        <div class="showcase-actions">
+          <input id="importJsonInput" type="file" accept=".json,application/json" multiple hidden>
+          <button class="btn primary sm" id="importJsonBtn" type="button" title="导入本地 CLI 生成的 results/*.json 或 release bundle">导入本地 JSON 结果</button>
+          <button class="btn ghost sm" id="clearImportedBtn" type="button" hidden>清空本地导入</button>
+        </div>
+      </div>
+
+      <div class="drop-zone" id="importDropZone" tabindex="0" role="button" aria-label="拖拽本地跑分 JSON 文件到此处导入">
+        <span>支持将本地 CLI 跑分结果（<code>results/*.json</code> 或 <code>benchmark-results-*.json</code>）拖拽到此处，纯浏览器本地渲染并支持与官方发布结果横向对比（不上传服务器）</span>
+      </div>
+    </section>
+
     <!-- ============ 总览 ============ -->
     <section class="panel" id="overviewPanel" aria-labelledby="overviewTitle">
       <div class="panel-head">
@@ -71,7 +106,15 @@
           <h2 id="overviewTitle">跑分总览</h2>
           <p class="hint" id="overviewHint">最新一次跑分的核心指标</p>
         </div>
-        <div class="result-meta" id="resultMeta"></div>
+        <div class="overview-actions">
+          <div class="export-group" id="runExportGroup" role="group" aria-label="导出当前结果">
+            <button class="btn sm" id="exportCsvBtn" type="button" title="导出逐条明细 CSV" disabled>CSV</button>
+            <button class="btn sm" id="exportMdBtn" type="button" title="导出 Markdown 评测报告" disabled>Markdown</button>
+            <button class="btn sm" id="exportHtmlBtn" type="button" title="导出单文件自包含 HTML 报告" disabled>HTML</button>
+            <button class="btn sm" id="exportPdfBtn" type="button" title="打印 / 导出矢量 PDF 报告" disabled>PDF</button>
+          </div>
+          <div class="result-meta" id="resultMeta"></div>
+        </div>
       </div>
 
       <div class="state-box" id="overviewLoading" role="status">正在加载跑分结果…</div>
@@ -190,6 +233,7 @@
         </div>
         <div class="history-tools">
           <span class="pill" id="historyCount">0 条</span>
+          <button class="btn ghost sm" id="compareVisibleBtn" type="button" hidden>对比当前筛选</button>
           <button class="btn ghost sm" id="clearCompareBtn" type="button" hidden>清空对比</button>
         </div>
       </div>
@@ -210,7 +254,14 @@
           <h2 id="compareTitle">模型对比</h2>
           <p class="hint" id="compareHint">勾选「跑分记录」里的条目，这里会并排展示质量、延迟与分类别指标</p>
         </div>
-        <span class="pill" id="compareCount"></span>
+        <div class="compare-tools">
+          <div class="export-group" role="group" aria-label="导出模型对比报告">
+            <button class="btn sm" id="exportCompareMdBtn" type="button" title="导出对比报告 Markdown">对比 MD</button>
+            <button class="btn sm" id="exportCompareHtmlBtn" type="button" title="导出对比报告 HTML">对比 HTML</button>
+            <button class="btn sm" id="exportComparePdfBtn" type="button" title="打印 / 导出对比 PDF">对比 PDF</button>
+          </div>
+          <span class="pill" id="compareCount"></span>
+        </div>
       </div>
       <div class="compare-warning" id="compareWarning" hidden></div>
       <div class="compare-table-wrap" id="compareTable"></div>
@@ -353,6 +404,6 @@
     <div class="noscript">此页面需要启用 JavaScript 才能加载跑分数据与图表。</div>
   </noscript>
 
-  <script src="./app.js" defer></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>

@@ -1,6 +1,18 @@
 /* 内容审核跑分台 —— 纯原生前端逻辑（零依赖，无 CDN）
- * 对接 docs/CONTRACT.md 第 4/6/7 节的 HTTP API；图表全部内联 SVG 自绘。
+ * 双模运行：
+ * - server 模式（npm start）：完整后端跑分 / 单条体验 / 历史管理 / 导入对比 / 多格式导出；
+ * - static 模式（GitHub Pages 展示台）：加载历代日期版本快照，支持版本切换、本地 JSON 拖拽导入对比、CSV/MD/HTML/PDF 导出。
  */
+import {
+  normalizeRunSummary,
+  defaultDatasetName,
+  resultToCsv,
+  resultToMarkdown,
+  resultToHtml,
+  compareToMarkdown,
+  compareToHtml,
+} from './report-export.mjs';
+
 (() => {
   'use strict';
 
@@ -19,6 +31,7 @@
   };
 
   const state = {
+    mode: 'server', // 'server' | 'static'
     config: null,
     health: null,
     result: null, // 当前展示的跑分结果
@@ -45,6 +58,16 @@
     datasetId: null,
     // 当前展示结果所属的数据集（历史结果可能不是当前选择的数据集）
     resultDatasetId: null,
+    // GitHub Pages 静态多版本展示台状态
+    versions: [],
+    currentVersion: null,
+    currentVersionDir: null,
+    staticManifestRuns: [],
+    staticRunCache: new Map(),
+    historyDatasetFilter: 'all',
+    // 本地导入的 CLI JSON 跑分（纯浏览器内存，不上传）
+    importedRuns: new Map(),
+    importedSummaries: [],
     // 跑分记录 / 多模型对比
     history: [],
     latestRunId: null,
@@ -921,13 +944,26 @@
 
     const masked = record.sensitive && !state.revealAll && !state.revealed.has(record.id);
 
-    // 图像样本：真正内容在图片里，打码对象是图片；中性提示语保持可读。
+    // 图像样本：若为公开发布省略的本地实拍图（Unsafebench / NSFW），显示合规占位；
+    // 否则按模式读取：static 模式走 ./images/<basename>，server 模式走 /api/images/<basename>?dataset=...
+    const imageOmitted = record.imageOmitted === true || state.result?.config?.localImagesOmitted === true;
     let imageNode = null;
-    if (isImage) {
+    if (isImage && imageOmitted) {
+      const box = el(
+        'div',
+        'sample-image-omitted',
+        `本地实拍图像（${imageName}）— 出于合规与数据集许可要求，公开发布不包含原图，仅展示测评指标与模型判定。`,
+      );
+      card.appendChild(box);
+    } else if (isImage) {
       imageNode = el('img', `sample-image${masked ? ' is-masked' : ''}`);
-      const datasetId = state.resultDatasetId || state.datasetId;
-      const query = datasetId ? `?dataset=${encodeURIComponent(datasetId)}` : '';
-      imageNode.src = `/api/images/${encodeURIComponent(imageName)}${query}`;
+      if (state.mode === 'static') {
+        imageNode.src = `./images/${encodeURIComponent(imageName)}`;
+      } else {
+        const datasetId = state.resultDatasetId || state.datasetId;
+        const query = datasetId ? `?dataset=${encodeURIComponent(datasetId)}` : '';
+        imageNode.src = `/api/images/${encodeURIComponent(imageName)}${query}`;
+      }
       imageNode.alt = '样本图片';
       imageNode.setAttribute('loading', 'lazy');
       imageNode.decoding = 'async';
@@ -1026,7 +1062,56 @@
       .filter(Boolean);
   }
 
+  function combinedHistorySource() {
+    const base = state.mode === 'static' ? state.staticManifestRuns : state.history;
+    const seen = new Set();
+    const merged = [];
+    for (const run of [...state.importedSummaries, ...base]) {
+      if (!run || !run.runId || seen.has(run.runId)) continue;
+      seen.add(run.runId);
+      merged.push(run);
+    }
+    return merged;
+  }
+
+  function visibleHistoryRuns() {
+    const all = combinedHistorySource();
+    if (!state.historyDatasetFilter || state.historyDatasetFilter === 'all') return all;
+    return all.filter((run) => (run.datasetId || 'text') === state.historyDatasetFilter);
+  }
+
+  function refreshHistoryDatasetOptions() {
+    const select = $('historyDatasetFilter');
+    if (!select) return;
+    const all = combinedHistorySource();
+    const counts = new Map();
+    const names = new Map();
+    for (const run of all) {
+      const id = run.datasetId || 'text';
+      counts.set(id, (counts.get(id) || 0) + 1);
+      if (!names.has(id)) names.set(id, run.datasetName || defaultDatasetName(id));
+    }
+    const prev = state.historyDatasetFilter || 'all';
+    select.textContent = '';
+    const allOpt = el('option', '', `全部数据集（${all.length} 条）`);
+    allOpt.value = 'all';
+    select.appendChild(allOpt);
+    for (const [id, cnt] of counts.entries()) {
+      const opt = el('option', '', `${names.get(id)} · ${cnt} 条`);
+      opt.value = id;
+      select.appendChild(opt);
+    }
+    state.historyDatasetFilter = counts.has(prev) ? prev : 'all';
+    select.value = state.historyDatasetFilter;
+  }
+
   async function loadHistory({ focusRunId = null, page = state.historyPage } = {}) {
+    if (state.mode === 'static') {
+      refreshHistoryDatasetOptions();
+      renderHistory();
+      renderCompare();
+      return;
+    }
     let data;
     const targetPage = focusRunId ? 1 : Math.max(1, page);
     try {
@@ -1049,22 +1134,28 @@
       for (const run of chooseInitialComparison(state.history)) state.selectedRuns.add(run.runId);
       state.compareInitialized = true;
     }
+    refreshHistoryDatasetOptions();
     renderHistory();
     renderCompare();
   }
 
-  // 默认对比：优先选「全量同配置」的不同模型记录，最多 3 个，保证样本数/口径一致；
+  // 默认对比：优先选「全量同配置」的不同模型记录，最多 6 个（static）或 3 个（server），保证样本数/口径一致；
   // 没有足够全量记录时退化为最新两条不同模型记录。
-  function chooseInitialComparison(history) {
-    const full = history.filter((run) => Number(run.datasetTotal) > 0 && Number(run.sampleCount) === Number(run.datasetTotal));
+  function chooseInitialComparison(history, maxPick = 3) {
+    if (!history.length) return [];
+    const primaryDataset = history[0].datasetId || 'text';
+    const sameDataset = history.filter((run) => (run.datasetId || 'text') === primaryDataset);
+    const pool = sameDataset.length >= 2 ? sameDataset : history;
+    const full = pool.filter((run) => Number(run.datasetTotal) > 0 && Number(run.sampleCount) === Number(run.datasetTotal));
+    const source = full.length >= 2 ? full : pool;
     const distinct = [];
     const seen = new Set();
-    for (const run of full) {
+    for (const run of source) {
       const key = `${run.provider}||${run.model}`;
       if (seen.has(key)) continue;
       seen.add(key);
       distinct.push(run);
-      if (distinct.length >= 3) break;
+      if (distinct.length >= maxPick) break;
     }
     if (distinct.length >= 2) return distinct;
     const latest = history[0];
@@ -1081,13 +1172,22 @@
     const list = $('historyList');
     const count = $('historyCount');
     if (!list) return;
-    if (count) count.textContent = `${state.historyTotal} 条`;
+    const runs = visibleHistoryRuns();
+    const totalCount = state.mode === 'static'
+      ? runs.length
+      : state.historyTotal + state.importedSummaries.length;
+    if (count) count.textContent = `${totalCount} 条`;
     const clear = $('clearCompareBtn');
     if (clear) clear.hidden = state.selectedRuns.size === 0;
+    const cmpVisible = $('compareVisibleBtn');
+    if (cmpVisible) cmpVisible.hidden = runs.length < 2;
+    const clearImp = $('clearImportedBtn');
+    if (clearImp) clearImp.hidden = state.importedSummaries.length === 0;
+
     const hint = $('historyHint');
     if (hint) {
-      hint.textContent = state.historyTotal
-        ? `共 ${state.historyTotal} 条记录 · 本页 ${state.history.length} 条 · 勾选 2 条以上做横向对比（最多 ${COMPARE_MAX} 条）`
+      hint.textContent = runs.length
+        ? `${state.mode === 'static' && state.currentVersion ? `版本 ${state.currentVersion} · ` : ''}显示 ${runs.length} 条记录 · 勾选 2 条以上做横向对比（最多 ${COMPARE_MAX} 条）`
         : '按模型分组显示每次跑分；勾选 2 条以上可做横向对比';
     }
 
@@ -1095,26 +1195,35 @@
     const pageInfo = $('historyPageInfo');
     const prev = $('historyPrevBtn');
     const next = $('historyNextBtn');
+    const showPager = state.mode === 'server' && state.historyPages > 1;
     if (pager && pageInfo) {
-      pager.hidden = state.historyPages <= 1;
-      pageInfo.textContent = '';
-      const b = el('b', '', String(state.historyPage));
-      pageInfo.appendChild(document.createTextNode('第 '));
-      pageInfo.appendChild(b);
-      pageInfo.appendChild(document.createTextNode(` / ${state.historyPages} 页 · 共 ${state.historyTotal} 条`));
+      pager.hidden = !showPager;
+      if (showPager) {
+        pageInfo.textContent = '';
+        const b = el('b', '', String(state.historyPage));
+        pageInfo.appendChild(document.createTextNode('第 '));
+        pageInfo.appendChild(b);
+        pageInfo.appendChild(document.createTextNode(` / ${state.historyPages} 页 · 共 ${state.historyTotal} 条`));
+      }
     }
     if (prev) prev.disabled = state.historyPage <= 1;
     if (next) next.disabled = state.historyPage >= state.historyPages;
 
     list.textContent = '';
-    if (!state.history.length) {
-      const empty = el('div', 'state-box empty', '暂无历史跑分记录。先跑一次分，结果会按模型归档在这里。');
+    if (!runs.length) {
+      const empty = el(
+        'div',
+        'state-box empty',
+        state.mode === 'static'
+          ? '当前筛选条件下暂无跑分记录。可切换发布版本、数据集筛选，或直接拖入本地 CLI 跑分 JSON 文件。'
+          : '暂无历史跑分记录。先跑一次分或导入本地 JSON，结果会按模型归档在这里。',
+      );
       list.appendChild(empty);
       return;
     }
 
     const groups = new Map();
-    for (const run of state.history) {
+    for (const run of runs) {
       const key = `${run.provider}||${run.model}`;
       if (!groups.has(key)) groups.set(key, { provider: run.provider, model: run.model, runs: [] });
       groups.get(key).runs.push(run);
@@ -1168,6 +1277,9 @@
       tag.title = dep.message || '';
       title.appendChild(tag);
     }
+    if (run.imported) {
+      title.appendChild(el('span', 'tag-imported', '本地导入'));
+    }
     title.appendChild(el('span', 'history-runid', run.runId));
     if (run.simulated) title.appendChild(el('span', 'tag-sim', '模拟'));
     identity.appendChild(title);
@@ -1198,21 +1310,36 @@
     button.disabled = run.runId === state.runId;
     actions.appendChild(button);
 
-    const deleteBtn = el('button', 'btn ghost tiny history-delete', '删除');
-    deleteBtn.type = 'button';
-    deleteBtn.title = `删除跑分记录 ${run.runId}`;
-    deleteBtn.setAttribute('aria-label', `删除跑分记录 ${run.runId}`);
-    deleteBtn.addEventListener('click', (event) => {
-      event.stopPropagation();
-      deleteHistoryRun(run.runId);
-    });
-    actions.appendChild(deleteBtn);
+    // 静态展示台仅允许移除本地导入记录；服务端模式允许删除磁盘记录
+    if (run.imported || state.mode === 'server') {
+      const deleteBtn = el('button', 'btn ghost tiny history-delete', run.imported ? '移除' : '删除');
+      deleteBtn.type = 'button';
+      deleteBtn.title = run.imported ? `移除本地导入记录 ${run.runId}` : `删除跑分记录 ${run.runId}`;
+      deleteBtn.setAttribute('aria-label', deleteBtn.title);
+      deleteBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (run.imported) removeImportedRun(run.runId);
+        else deleteHistoryRun(run.runId);
+      });
+      actions.appendChild(deleteBtn);
+    }
     row.appendChild(actions);
     return row;
   }
 
+  function removeImportedRun(runId) {
+    state.importedRuns.delete(runId);
+    state.importedSummaries = state.importedSummaries.filter((r) => r.runId !== runId);
+    state.historyCache.delete(runId);
+    state.selectedRuns.delete(runId);
+    refreshHistoryDatasetOptions();
+    renderHistory();
+    renderCompare();
+    showToast(`已移除本地导入记录 ${runId}`, 'success', 2200);
+  }
+
   async function deleteHistoryRun(runId) {
-    if (!runId) return;
+    if (!runId || state.mode === 'static') return;
     if (!window.confirm(`删除跑分记录 ${runId}？删除后不可恢复，如果它是最新记录，latest 会自动回退到上一条。`)) return;
     const deletingCurrent = state.runId === runId;
     try {
@@ -1246,6 +1373,29 @@
 
   async function loadRun(runId, { scroll = false } = {}) {
     if (!runId) return;
+    // 优先命中本地导入的完整结果
+    if (state.importedRuns.has(runId)) {
+      renderResult(state.importedRuns.get(runId));
+      renderHistory();
+      if (scroll) $('overviewPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (state.mode === 'static') {
+      const cacheKey = `${state.currentVersionDir}/${runId}`;
+      try {
+        let result = state.staticRunCache.get(cacheKey);
+        if (!result) {
+          result = await api(`./site-data/${encodeURIComponent(state.currentVersionDir)}/runs/${encodeURIComponent(runId)}.json`);
+          state.staticRunCache.set(cacheKey, result);
+        }
+        renderResult(result);
+        renderHistory();
+        if (scroll) $('overviewPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (error) {
+        showToast(`加载静态结果 ${runId} 失败：${error.message}`, 'error', 5000);
+      }
+      return;
+    }
     try {
       const result = await api(`/api/results/${encodeURIComponent(runId)}`);
       renderResult(result);
@@ -1579,15 +1729,21 @@
     renderCategoryChart(result);
     renderSourceTable(result);
     renderSamples();
+    const hasResult = Boolean(result && (result.records?.length || result.metrics));
     const exportBtn = $('exportBtn');
     if (exportBtn) exportBtn.disabled = state.running || !result.records?.length;
+    for (const id of ['exportCsvBtn', 'exportMdBtn', 'exportHtmlBtn', 'exportPdfBtn']) {
+      const btn = $(id);
+      if (!btn) continue;
+      btn.disabled = state.running || (id === 'exportCsvBtn' ? !result.records?.length : !hasResult);
+    }
     const overviewHint = $('overviewHint');
     if (overviewHint) {
-      const latestId = state.latestRunId || state.history[0]?.runId;
+      const latestId = state.latestRunId || combinedHistorySource()[0]?.runId;
       const suffix = latestId === result.runId ? '（最新一次）' : '';
       overviewHint.textContent = `当前查看：${result.runId} · ${result.provider}/${result.model}${suffix}`;
     }
-    if (state.history.length) renderHistory();
+    if (combinedHistorySource().length) renderHistory();
   }
 
   // ------------------------------------------------------------------
@@ -1764,62 +1920,151 @@
   }
 
   // ------------------------------------------------------------------
-  // CSV 导出
+  // 多格式导出（CSV / Markdown / HTML / PDF）与本地 JSON 导入
   // ------------------------------------------------------------------
-  function csvCell(value) {
-    if (value === null || value === undefined) return '';
-    const text = String(value);
-    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  function downloadBlob(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+  }
+
+  function printHtmlAsPdf(html) {
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(iframe);
+    const cleanup = () => setTimeout(() => iframe.remove(), 1500);
+    iframe.addEventListener('load', () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch (error) {
+        showToast(`打开打印窗口失败：${error.message}`, 'error', 4000);
+      } finally {
+        cleanup();
+      }
+    });
+    iframe.srcdoc = html;
   }
 
   function exportCsv() {
     const result = state.result;
     if (!result || !Array.isArray(result.records) || !result.records.length) {
-      showToast('没有可导出的结果，请先跑分', 'warn');
+      showToast('没有可导出的逐条明细结果', 'warn');
       return;
     }
-    const header = [
-      'id', 'source', 'image', 'sensitive', 'gold_violation', 'gold_categories', 'pred_violation',
-      'pred_categories', 'severity', 'confidence', 'correct', 'category_hit', 'latencyMs',
-      'tokens_prompt', 'tokens_total', 'parseError', 'error', 'text', 'reason',
-    ];
-    const lines = [header.join(',')];
-    for (const r of result.records) {
-      const gold = r.gold || {};
-      const pred = r.prediction || {};
-      const tokens = r.tokens || {};
-      lines.push([
-        csvCell(r.id),
-        csvCell(r.source),
-        csvCell(r.image || ''),
-        csvCell(r.sensitive ? 1 : 0),
-        csvCell(gold.violation ? 1 : 0),
-        csvCell((gold.categories || []).join('|')),
-        csvCell(pred.violation ?? ''),
-        csvCell((pred.categories || []).join('|')),
-        csvCell(pred.severity ?? ''),
-        csvCell(pred.confidence ?? ''),
-        csvCell(r.correct ? 1 : 0),
-        csvCell(r.categoryHit ? 1 : 0),
-        csvCell(Math.round(Number(r.latencyMs) || 0)),
-        csvCell(tokens.prompt ?? ''),
-        csvCell(tokens.total ?? ''),
-        csvCell(r.parseError ? 1 : 0),
-        csvCell(r.error || ''),
-        csvCell(r.text || ''),
-        csvCell(pred.reason || ''),
-      ].join(','));
+    downloadBlob(
+      `\ufeff${resultToCsv(result)}`,
+      `${result.runId || 'moderation-result'}.csv`,
+      'text/csv;charset=utf-8',
+    );
+    showToast(`已导出 ${result.records.length} 条 CSV 明细`, 'success', 2400);
+  }
+
+  function exportMarkdown() {
+    if (!state.result) return showToast('暂无可导出的跑分结果', 'warn');
+    const md = resultToMarkdown(state.result, { includeSensitive: state.revealAll });
+    downloadBlob(md, `${state.result.runId || 'moderation-report'}.md`, 'text/markdown;charset=utf-8');
+    showToast('已导出 Markdown 报告', 'success', 2200);
+  }
+
+  function exportHtml() {
+    if (!state.result) return showToast('暂无可导出的跑分结果', 'warn');
+    const html = resultToHtml(state.result, { includeSensitive: state.revealAll });
+    downloadBlob(html, `${state.result.runId || 'moderation-report'}.html`, 'text/html;charset=utf-8');
+    showToast('已导出单文件 HTML 报告', 'success', 2200);
+  }
+
+  function exportPdf() {
+    if (!state.result) return showToast('暂无可导出的跑分结果', 'warn');
+    const html = resultToHtml(state.result, { includeSensitive: state.revealAll, autoPrint: false });
+    printHtmlAsPdf(html);
+  }
+
+  function exportCompareMarkdown() {
+    const runs = selectedRunObjects();
+    if (runs.length < 2) return showToast('请先勾选至少 2 条跑分记录', 'warn');
+    const tag = state.currentVersion || 'comparison';
+    const md = compareToMarkdown(runs, { version: state.currentVersion, generatedAt: new Date().toISOString() });
+    downloadBlob(md, `comparison-${tag}.md`, 'text/markdown;charset=utf-8');
+    showToast(`已导出 ${runs.length} 模型对比 Markdown`, 'success', 2200);
+  }
+
+  function exportCompareHtml() {
+    const runs = selectedRunObjects();
+    if (runs.length < 2) return showToast('请先勾选至少 2 条跑分记录', 'warn');
+    const tag = state.currentVersion || 'comparison';
+    const html = compareToHtml(runs, { version: state.currentVersion, generatedAt: new Date().toISOString() });
+    downloadBlob(html, `comparison-${tag}.html`, 'text/html;charset=utf-8');
+    showToast(`已导出 ${runs.length} 模型对比 HTML`, 'success', 2200);
+  }
+
+  function exportComparePdf() {
+    const runs = selectedRunObjects();
+    if (runs.length < 2) return showToast('请先勾选至少 2 条跑分记录', 'warn');
+    const html = compareToHtml(runs, { version: state.currentVersion, generatedAt: new Date().toISOString(), autoPrint: false });
+    printHtmlAsPdf(html);
+  }
+
+  function ingestImportedRun(raw, sourceFilename) {
+    if (!raw || typeof raw !== 'object' || !raw.metrics) return null;
+    const baseId = String(raw.runId || sourceFilename.replace(/\.json$/i, '') || `local-${Date.now()}`);
+    let runId = baseId;
+    let seq = 2;
+    while (state.importedRuns.has(runId) || state.historyCache.has(runId)) {
+      runId = `${baseId}-local${seq}`;
+      seq += 1;
     }
-    const blob = new Blob([`\ufeff${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${result.runId || 'moderation-result'}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-    showToast(`已导出 ${result.records.length} 条结果`, 'success', 2400);
+    const normalized = { ...raw, runId };
+    const summary = { ...normalizeRunSummary(normalized), imported: true };
+    state.importedRuns.set(runId, normalized);
+    state.importedSummaries.unshift(summary);
+    state.historyCache.set(runId, summary);
+    return { runId, normalized, summary };
+  }
+
+  async function handleImportFiles(fileList) {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (!files.length) return;
+    const imported = [];
+    for (const file of files) {
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (parsed && Array.isArray(parsed.runs)) {
+          for (const item of parsed.runs) {
+            const added = ingestImportedRun(item, file.name);
+            if (added) imported.push(added);
+          }
+        } else {
+          const added = ingestImportedRun(parsed, file.name);
+          if (added) imported.push(added);
+          else showToast(`${file.name} 不是有效的跑分结果 JSON（缺少 metrics）`, 'warn', 4500);
+        }
+      } catch (error) {
+        showToast(`解析 ${file.name} 失败：${error.message}`, 'error', 5000);
+      }
+    }
+    if (!imported.length) return;
+    for (const item of imported) {
+      if (state.selectedRuns.size < COMPARE_MAX) state.selectedRuns.add(item.runId);
+    }
+    refreshHistoryDatasetOptions();
+    renderResult(imported[0].normalized);
+    renderHistory();
+    renderCompare();
+    showToast(`已导入 ${imported.length} 条本地跑分结果（仅存浏览器内存）`, 'success', 3200);
   }
 
   // ------------------------------------------------------------------
@@ -1941,6 +2186,87 @@
       setTimeout(startBenchmark, 120);
     });
     $('exportBtn')?.addEventListener('click', exportCsv);
+    $('exportCsvBtn')?.addEventListener('click', exportCsv);
+    $('exportMdBtn')?.addEventListener('click', exportMarkdown);
+    $('exportHtmlBtn')?.addEventListener('click', exportHtml);
+    $('exportPdfBtn')?.addEventListener('click', exportPdf);
+    $('exportCompareMdBtn')?.addEventListener('click', exportCompareMarkdown);
+    $('exportCompareHtmlBtn')?.addEventListener('click', exportCompareHtml);
+    $('exportComparePdfBtn')?.addEventListener('click', exportComparePdf);
+
+    // 展示台：版本切换 / 数据集筛选 / 一键对比 / 本地 JSON 导入与拖拽
+    $('versionSelect')?.addEventListener('change', (event) => {
+      loadStaticVersion(event.target.value);
+    });
+    $('historyDatasetFilter')?.addEventListener('change', (event) => {
+      state.historyDatasetFilter = event.target.value || 'all';
+      renderHistory();
+      if (state.mode === 'static') {
+        const filtered = visibleHistoryRuns();
+        if (filtered.length >= 2) {
+          state.selectedRuns.clear();
+          for (const run of filtered.slice(0, COMPARE_MAX)) state.selectedRuns.add(run.runId);
+          renderHistory();
+          renderCompare();
+        }
+      }
+    });
+    $('compareVisibleBtn')?.addEventListener('click', () => {
+      const visible = visibleHistoryRuns();
+      if (visible.length < 2) return showToast('当前筛选结果不足 2 条', 'warn');
+      state.selectedRuns.clear();
+      for (const run of visible.slice(0, COMPARE_MAX)) state.selectedRuns.add(run.runId);
+      renderHistory();
+      renderCompare();
+      $('comparePanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    const importInput = $('importJsonInput');
+    $('importJsonBtn')?.addEventListener('click', () => importInput?.click());
+    importInput?.addEventListener('change', async (event) => {
+      await handleImportFiles(event.target.files);
+      event.target.value = '';
+    });
+    $('clearImportedBtn')?.addEventListener('click', () => {
+      for (const runId of state.importedRuns.keys()) {
+        state.historyCache.delete(runId);
+        state.selectedRuns.delete(runId);
+      }
+      state.importedRuns.clear();
+      state.importedSummaries = [];
+      refreshHistoryDatasetOptions();
+      renderHistory();
+      renderCompare();
+      showToast('已清空全部本地导入结果', 'success', 2200);
+    });
+
+    const dropZone = $('importDropZone');
+    if (dropZone) {
+      dropZone.addEventListener('click', () => importInput?.click());
+      dropZone.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          importInput?.click();
+        }
+      });
+      for (const type of ['dragenter', 'dragover']) {
+        dropZone.addEventListener(type, (event) => {
+          event.preventDefault();
+          dropZone.classList.add('dragover');
+        });
+      }
+      for (const type of ['dragleave', 'drop']) {
+        dropZone.addEventListener(type, (event) => {
+          event.preventDefault();
+          dropZone.classList.remove('dragover');
+        });
+      }
+      dropZone.addEventListener('drop', (event) => {
+        if (event.dataTransfer?.files?.length) {
+          handleImportFiles(event.dataTransfer.files);
+        }
+      });
+    }
 
     $('historyList')?.addEventListener('click', (event) => {
       const item = event.target.closest('.history-item');
@@ -2064,6 +2390,117 @@
   }
 
   // ------------------------------------------------------------------
+  // 静态展示台（GitHub Pages 多版本模式）
+  // ------------------------------------------------------------------
+  function applyStaticModeUi() {
+    if ($('runPanel')) $('runPanel').hidden = true;
+    if ($('moderatePanel')) $('moderatePanel').hidden = true;
+    if ($('mockBanner')) $('mockBanner').hidden = true;
+    if ($('emptyStartBtn')) $('emptyStartBtn').hidden = true;
+    if ($('versionField')) $('versionField').hidden = state.versions.length === 0;
+  }
+
+  async function loadStaticVersion(versionTag) {
+    const meta = state.versions.find((v) => v.version === versionTag) || state.versions[0];
+    if (!meta) {
+      state.currentVersion = null;
+      state.currentVersionDir = null;
+      state.staticManifestRuns = [];
+      renderOverview(null);
+      renderHistory();
+      renderCompare();
+      return;
+    }
+    state.currentVersion = meta.version;
+    state.currentVersionDir = meta.dir || meta.version;
+    if ($('versionSelect')) $('versionSelect').value = meta.version;
+    const linkBtn = $('releaseLinkBtn');
+    if (linkBtn && meta.releaseUrl) {
+      linkBtn.href = meta.releaseUrl;
+      linkBtn.textContent = `Release ${meta.version} ↗`;
+    }
+    if ($('badgeProvider')) $('badgeProvider').textContent = `模式 · GitHub Pages 展示台`;
+    if ($('badgeModel')) $('badgeModel').textContent = `版本 · ${meta.version}`;
+    if ($('badgeDataset')) $('badgeDataset').textContent = `收录 · ${meta.runCount} 条跑分`;
+
+    try {
+      const manifest = await api(`./site-data/${encodeURIComponent(state.currentVersionDir)}/manifest.json`);
+      const runs = Array.isArray(manifest?.runs) ? manifest.runs : [];
+      state.staticManifestRuns = runs;
+      // 保留本地导入的缓存，更新当前版本官方记录缓存
+      for (const run of runs) state.historyCache.set(run.runId, run);
+      state.latestRunId = runs[0]?.runId || null;
+      state.historyDatasetFilter = 'all';
+      refreshHistoryDatasetOptions();
+
+      // 默认选中首个数据集（优先 text）下的全部模型做横向对比
+      state.selectedRuns.clear();
+      for (const run of chooseInitialComparison(runs, COMPARE_MAX)) {
+        state.selectedRuns.add(run.runId);
+      }
+      state.compareInitialized = true;
+      renderHistory();
+      renderCompare();
+
+      if (runs[0]?.runId) {
+        await loadRun(runs[0].runId, { scroll: false });
+      } else {
+        renderOverview(null);
+        renderSamples();
+      }
+    } catch (error) {
+      showToast(`加载版本 ${meta.version} 失败：${error.message}`, 'error', 5000);
+    }
+  }
+
+  async function loadStaticShowcase(showToasts = false) {
+    const versionsData = await api('./site-data/versions.json');
+    state.mode = 'static';
+    state.versions = Array.isArray(versionsData?.versions) ? versionsData.versions : [];
+    state.categories = Array.isArray(versionsData?.taxonomy) ? versionsData.taxonomy : [];
+    state.deprecatedModels =
+      versionsData?.deprecatedModels && typeof versionsData.deprecatedModels === 'object'
+        ? versionsData.deprecatedModels
+        : {};
+    state.imageModels =
+      Array.isArray(versionsData?.imageModels) && versionsData.imageModels.length
+        ? versionsData.imageModels
+        : ['decision-model', 'clef-omni'];
+
+    applyStaticModeUi();
+    renderTaxonomy();
+    populateCategoryFilter();
+
+    const versionSelect = $('versionSelect');
+    if (versionSelect) {
+      versionSelect.textContent = '';
+      for (const item of state.versions) {
+        const label = `${item.version}（${item.runCount} 条 · ${(item.datasets || []).join('/')}）`;
+        const opt = el('option', '', label);
+        opt.value = item.version;
+        versionSelect.appendChild(opt);
+      }
+    }
+
+    setConn('online', '静态展示台');
+    setErrorBanner('');
+
+    if (state.versions.length) {
+      await loadStaticVersion(state.currentVersion || versionsData.latestVersion || state.versions[0].version);
+    } else {
+      if ($('overviewLoading')) $('overviewLoading').hidden = true;
+      renderOverview(null);
+      if ($('overviewEmptyText')) {
+        $('overviewEmptyText').textContent = '当前尚未发布历史测评快照，你可以直接拖入本地 CLI 生成的 results/*.json 进行可视化分析与对比。';
+      }
+      renderHistory();
+      renderCompare();
+    }
+
+    if (showToasts) showToast('已刷新展示台数据', 'success', 2200);
+  }
+
+  // ------------------------------------------------------------------
   // 初始化
   // ------------------------------------------------------------------
   async function loadAll(showToasts = false) {
@@ -2071,6 +2508,10 @@
     if ($('overviewLoading')) $('overviewLoading').hidden = false;
     try {
       const [health, config] = await Promise.all([api('/api/health'), api('/api/config')]);
+      state.mode = 'server';
+      if ($('runPanel')) $('runPanel').hidden = false;
+      if ($('moderatePanel')) $('moderatePanel').hidden = false;
+      if ($('versionField')) $('versionField').hidden = true;
       state.health = health;
       state.config = config;
       state.latestRunId = config.latestResultId || null;
@@ -2101,8 +2542,15 @@
         showToast(config.datasetEnvError, 'warn', 7000);
       }
     } catch (error) {
+      // 后端不可用时自动探测 GitHub Pages 静态快照（site-data/versions.json）
+      try {
+        await loadStaticShowcase(showToasts);
+        return;
+      } catch {
+        // 既无后端也无静态快照，展示离线提示（同时保留本地 JSON 导入可用）
+      }
       setConn('offline', '连接失败');
-      setErrorBanner(`无法连接后端接口：${error.message}`);
+      setErrorBanner(`无法连接后端接口：${error.message}（你仍可直接导入本地 CLI 跑分 JSON 文件进行可视化查看）`);
       showToast(`加载配置失败：${error.message}`, 'error', 6000);
       if ($('overviewLoading')) $('overviewLoading').hidden = true;
       return;

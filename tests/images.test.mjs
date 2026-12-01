@@ -8,6 +8,7 @@ import path from 'node:path';
 import { normalizeSample } from '../server/dataset.mjs';
 import { buildSystemOnePayload } from '../server/providers/systemone.mjs';
 import { createCloudflareProvider } from '../server/providers/cloudflare.mjs';
+import { createProvider } from '../server/providers/index.mjs';
 import { runBenchmark, resultToCsv } from '../server/benchmark.mjs';
 
 const ACCOUNT_ID = '0123456789abcdef0123456789abcdef';
@@ -104,6 +105,39 @@ test('buildSystemOnePayload：images 非空时附带图片并切换为图片措�
   // 空/非法 images 不产生 images 字段，保持纯文本协议
   const empty = buildSystemOnePayload('测试文本', { images: [{ base64: '' }, null, 'x'] });
   assert.equal(empty.images, undefined);
+
+  // data-url 格式（百炼 decision-model）
+  const dataUrlPayload = buildSystemOnePayload('这是一张用户聊天截图', {
+    model: 'decision-model',
+    images: [image],
+    imageFormat: 'data-url',
+  });
+  assert.deepEqual(dataUrlPayload.images, [{ url: 'data:image/png;base64,aGVsbG8=' }]);
+});
+
+test('dashscope decision-model：supportsImages 且以 data URL 透传图片', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init, body: JSON.parse(init.body) });
+    return jsonResponse({ ...cloudflareAnswers('spam'), model: 'decision-model' });
+  };
+  const provider = createProvider({
+    provider: 'dashscope',
+    apiKey: 'sk-test',
+    workspaceId: 'llm-test',
+    model: 'decision-model',
+    fetchImpl,
+  });
+  assert.equal(provider.supportsImages, true);
+
+  const images = [{ content_type: 'image/png', base64: 'aGVsbG8=' }];
+  const response = await provider.judge('这是一张用户聊天截图', { images });
+  assert.equal(response.error, null);
+  assert.deepEqual(response.verdict.categories, ['spam']);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].body.model, 'decision-model');
+  assert.deepEqual(calls[0].body.images, [{ url: 'data:image/png;base64,aGVsbG8=' }]);
+  assert.match(calls[0].body.questions.category.instructions, /图片/);
 });
 
 test('cloudflare provider：supportsImages 且 judge 把 images 透传到请求体', async () => {

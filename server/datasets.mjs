@@ -2,7 +2,8 @@
 //
 // 核心规则：
 // - 文本评测集可用任意 provider；
-// - 图像评测集（text-image / unsafebench / nsfw-image / 自定义含 image 的集合）当前只允许 cloudflare（clef-omni）；
+// - 图像评测集（text-image / unsafebench / nsfw-image / 自定义含 image 的集合）当前只允许
+//   dashscope（decision-model）与 cloudflare（clef-omni）；decision-model-preview 仅文本，不允许跑图像集；
 // - NSFW 实拍图像集只在本地存在（data/real-images 不入库），未导入时给出可执行的修复提示。
 
 import fs from 'node:fs';
@@ -12,13 +13,13 @@ import { getDataset } from './dataset.mjs';
 import {
   DATASET_PROFILES,
   DEFAULT_DATASET_ID,
+  IMAGE_PROVIDERS,
   profileById,
   profileByDatasetPath,
   publicProfile,
   resolveDatasetPaths,
 } from './dataset-profiles.mjs';
-
-const IMAGE_PROVIDERS = Object.freeze(['cloudflare']);
+import { IMAGE_MODELS, isImageCapableModel } from './providers/index.mjs';
 
 function datasetError(message, code, status = 400) {
   const error = new Error(message);
@@ -224,24 +225,24 @@ export function resolveCustomDataset(filePath, imagesDir) {
   return selection;
 }
 
-/** 图像数据集当前只允许 cloudflare（clef-omni）；文本数据集不限制 provider */
+/** 图像数据集当前只允许 dashscope（decision-model）与 cloudflare（clef-omni）；文本数据集不限制 provider */
 export function assertDatasetProvider(dataset, providerName) {
   if (!dataset.providers || !dataset.providers.length) return;
   if (dataset.providers.includes(providerName)) return;
   throw datasetError(
-    `数据集「${dataset.name}」是图像评测集，当前仅允许 ${dataset.providers.join(' / ')}（clef-omni）；provider ${providerName} 不支持图片输入`,
+    `数据集「${dataset.name}」是图像评测集，当前仅允许 ${dataset.providers.join(' / ')}（${IMAGE_MODELS.join(' / ')}）；provider ${providerName} 不支持图片输入`,
     'IMAGE_UNSUPPORTED',
   );
 }
 
-/** 图像数据集进一步锁定 clef-omni 模型，避免 future 模型列表扩张后误用 */
+/** 图像数据集进一步锁定支持图像的模型（decision-model / clef-omni），拒绝 decision-model-preview 等纯文本模型 */
 export function assertDatasetModel(dataset, model) {
   if (!dataset.providers || !dataset.providers.length) return;
-  if (String(model || '').includes('clef-omni')) return;
+  if (isImageCapableModel(model)) return;
   throw datasetError(
-    `数据集「${dataset.name}」是图像评测集，当前仅允许 clef-omni 模型；model ${model || '（默认）'} 不支持图片输入`,
+    `数据集「${dataset.name}」是图像评测集，当前仅允许 ${IMAGE_MODELS.join(' / ')} 模型；model ${model || '（默认）'} 不支持图片输入`,
     'IMAGE_UNSUPPORTED',
   );
 }
 
-export { DEFAULT_DATASET_ID, IMAGE_PROVIDERS };
+export { DEFAULT_DATASET_ID, IMAGE_PROVIDERS, IMAGE_MODELS };

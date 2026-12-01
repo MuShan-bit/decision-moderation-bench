@@ -2,9 +2,9 @@
 //
 // 约定：
 // - text        ：纯文本评测集（data/eval），所有 provider 可跑；
-// - text-image  ：文本渲染截图评测集（data/images），当前仅 cloudflare（clef-omni）可跑；
+// - text-image  ：文本渲染截图评测集（data/images），仅 dashscope（decision-model）/ cloudflare（clef-omni）可跑；
 // - nsfw-image  ：真实 NSFW 等实拍图像评测集（data/real-images，本地导入、不入库），
-//                 当前仅 cloudflare（clef-omni）可跑；
+//                 仅 dashscope（decision-model）/ cloudflare（clef-omni）可跑；
 // - custom      ：显式 DATASET_PATH 指向的第三方/临时数据集，按样本是否含 image 推断模态。
 //
 // 本模块只依赖 Node 内置模块，供 env / server / CLI 共用，避免循环依赖。
@@ -17,6 +17,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const TEXT_DATASET_ID = 'text';
 export const DEFAULT_DATASET_ID = TEXT_DATASET_ID;
+export const IMAGE_PROVIDERS = Object.freeze(['dashscope', 'cloudflare']);
 
 export const DATASET_PROFILES = Object.freeze([
   Object.freeze({
@@ -39,7 +40,7 @@ export const DATASET_PROFILES = Object.freeze([
     modality: 'image',
     relPath: 'data/images/samples.jsonl',
     imagesRelPath: 'data/images',
-    providers: Object.freeze(['cloudflare']),
+    providers: IMAGE_PROVIDERS,
     committed: true,
     localOnly: false,
     description: '120 条聊天/帖子截图（8 类 × 15），测图内文字审核',
@@ -52,7 +53,7 @@ export const DATASET_PROFILES = Object.freeze([
     modality: 'image',
     relPath: 'data/real-images/unsafebench/samples.jsonl',
     imagesRelPath: 'data/real-images/unsafebench',
-    providers: Object.freeze(['cloudflare']),
+    providers: IMAGE_PROVIDERS,
     committed: false,
     localOnly: true,
     labelMode: 'binary',
@@ -65,7 +66,7 @@ export const DATASET_PROFILES = Object.freeze([
     modality: 'image',
     relPath: 'data/real-images/samples.jsonl',
     imagesRelPath: 'data/real-images',
-    providers: Object.freeze(['cloudflare']),
+    providers: IMAGE_PROVIDERS,
     committed: false,
     localOnly: true,
     description: '本地导入的真实 NSFW 等实拍图像，图片不入库',

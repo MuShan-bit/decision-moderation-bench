@@ -605,7 +605,7 @@ export async function runBenchmark(options = {}) {
   // 图像样本需要 provider 支持多模态输入；文本 provider 混跑会产生误导性结果，直接拒绝
   if (imageCount > 0 && provider.supportsImages !== true) {
     throw new Error(
-      `选中样本含 ${imageCount} 条图像样本，但 provider ${provider.name || ''} 不支持图片输入；请使用 cloudflare（clef-omni）`,
+      `选中样本含 ${imageCount} 条图像样本，但 provider ${provider.name || ''}（${provider.model || ''}）不支持图片输入；请使用 dashscope（decision-model）或 cloudflare（clef-omni）`,
     );
   }
   const poolSize = Math.min(

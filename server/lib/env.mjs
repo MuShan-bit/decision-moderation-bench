@@ -14,9 +14,11 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** 仓库根目录（server/lib/env.mjs -> ../../） */
 export const ROOT = path.resolve(HERE, '..', '..');
 
-export const DEFAULT_MODELS = Object.freeze(['decision-model-preview']);
+// 阿里云百炼 DashScope 决策模型：decision-model 为正式版（支持文本与图像）；
+// decision-model-preview 即将下线（仅文本，保留用于兼容与历史对比）。
+export const DEFAULT_MODELS = Object.freeze(['decision-model', 'decision-model-preview']);
 export const DEFAULT_PROVIDER = 'dashscope';
-export const DEFAULT_MODEL = 'decision-model-preview';
+export const DEFAULT_MODEL = 'decision-model';
 export const CONCURRENCY_OPTIONS = Object.freeze([1, 2, 4, 8, 16]);
 
 // BambooNode 网关：OpenAI 兼容 + System One（typed-decision）接口，托管 Jev / StartLux 决策模型。

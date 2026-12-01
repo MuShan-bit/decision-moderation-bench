@@ -13,6 +13,7 @@ import {
 import {
   createProvider,
   PROVIDER_NAMES,
+  getModelDeprecation,
   resolveModelForProvider,
   normalizeProviderName,
 } from '../server/providers/index.mjs';
@@ -44,7 +45,9 @@ const HELP = `内容审核跑分 CLI（零依赖）
 
 示例：
   node scripts/benchmark.mjs --provider mock --limit 30 --concurrency 2
-  node scripts/benchmark.mjs --provider dashscope --model decision-model-preview --limit 200 --concurrency 4
+  node scripts/benchmark.mjs --provider dashscope --model decision-model --limit 200 --concurrency 4
+  node scripts/benchmark.mjs --provider dashscope --model decision-model --dataset text-image --concurrency 4
+  node scripts/benchmark.mjs --provider dashscope --model decision-model-preview --limit 200 --concurrency 4  # 即将下线
   node scripts/benchmark.mjs --provider bamboonode --model startlux-decision-27b-autothink --limit 200 --concurrency 4
   node scripts/benchmark.mjs --provider jev --model jev-preview --limit 200 --concurrency 4
   node scripts/benchmark.mjs --provider cloudflare --model clef-omni --limit 200 --concurrency 4
@@ -158,11 +161,12 @@ async function main() {
 
   let model;
   try {
-    // 级联校验：模型必须属于当前 provider（dashscope → decision-model-preview；mock → mock-rule-v1）
+    // 级联校验：模型必须属于当前 provider（dashscope → decision-model / decision-model-preview；mock → mock-rule-v1）
     model = resolveModelForProvider(providerName, args.model, cfg);
   } catch (error) {
     fail(error.message);
   }
+  const deprecation = getModelDeprecation(model);
 
   const limit = args.limit === null ? null : Number(args.limit);
   if (limit !== null && (!Number.isFinite(limit) || limit < 1)) {
@@ -243,7 +247,12 @@ async function main() {
     console.log('=== 内容审核跑分 ===');
     console.log(`runId      : ${runId}`);
     console.log(`provider   : ${provider.name}${provider.simulated ? '  ⚠️ 模拟模式（结果非真实模型输出）' : ''}`);
-    console.log(`model      : ${provider.model}`);
+    console.log(
+      `model      : ${provider.model}${deprecation ? `  ⚠️ ${deprecation.label}（建议迁移至 ${deprecation.replacement}）` : ''}`,
+    );
+    if (deprecation) {
+      console.warn(`[benchmark] 警告：${deprecation.message}`);
+    }
     console.log(`样本       : ${total} / ${dataset.samples.length}（并发 ${concurrency}）`);
     console.log(
       `数据集     : ${selection.id} · ${selection.name}（${selection.kind} / ${selection.labelMode === 'binary' ? 'safe-unsafe 二分类' : '细分类别'}）`,

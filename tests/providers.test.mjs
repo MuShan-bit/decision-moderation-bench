@@ -5,6 +5,10 @@ import assert from 'node:assert/strict';
 import {
   PROVIDER_NAMES,
   MOCK_MODEL,
+  DEPRECATED_MODELS,
+  IMAGE_MODELS,
+  getModelDeprecation,
+  isImageCapableModel,
   providerModels,
   resolveModelForProvider,
   buildDecisionEndpoint,
@@ -20,8 +24,8 @@ import {
 } from '../server/lib/env.mjs';
 
 const CFG = {
-  models: ['decision-model-preview'],
-  model: 'decision-model-preview',
+  models: ['decision-model', 'decision-model-preview'],
+  model: 'decision-model',
   bamboonodeModels: ['startlux-decision-27b-autothink'],
   jevModels: ['jev-preview', 'jev-latest'],
   cloudflareModels: ['clef-omni'],
@@ -37,25 +41,58 @@ test('provider 列表：dashscope + bamboonode + jev + cloudflare + mock', () =>
 
 test('providerModels 给出级联映射', () => {
   assert.deepEqual(providerModels(CFG), {
-    dashscope: ['decision-model-preview'],
+    dashscope: ['decision-model', 'decision-model-preview'],
     bamboonode: ['startlux-decision-27b-autothink'],
     jev: ['jev-preview', 'jev-latest'],
     cloudflare: ['clef-omni'],
     mock: ['mock-rule-v1'],
   });
   // 未传外部模型时使用默认网关模型
+  assert.deepEqual(providerModels({}).dashscope, ['decision-model', 'decision-model-preview']);
   assert.deepEqual(providerModels({ models: ['x'] }).bamboonode, [...DEFAULT_BAMBOONODE_MODELS]);
   assert.deepEqual(providerModels({ models: ['x'] }).jev, [...DEFAULT_JEVMODEL_MODELS]);
   assert.deepEqual(providerModels({ models: ['x'] }).cloudflare, [...DEFAULT_CLOUDFLARE_MODELS]);
 });
 
 test('resolveModelForProvider：缺省取该 provider 的默认模型', () => {
-  assert.equal(resolveModelForProvider('dashscope', '', CFG), 'decision-model-preview');
-  assert.equal(resolveModelForProvider('systemone', '', CFG), 'decision-model-preview');
+  assert.equal(resolveModelForProvider('dashscope', '', CFG), 'decision-model');
+  assert.equal(resolveModelForProvider('dashscope', 'decision-model-preview', CFG), 'decision-model-preview');
+  assert.equal(resolveModelForProvider('systemone', '', CFG), 'decision-model');
   assert.equal(resolveModelForProvider('bamboonode', '', CFG), 'startlux-decision-27b-autothink');
   assert.equal(resolveModelForProvider('jev', '', CFG), 'jev-preview');
   assert.equal(resolveModelForProvider('cloudflare', '', CFG), 'clef-omni');
   assert.equal(resolveModelForProvider('mock', '', CFG), MOCK_MODEL);
+});
+
+test('模型即将下线标记与多模态能力声明', () => {
+  const previewDep = getModelDeprecation('decision-model-preview');
+  assert.equal(previewDep?.status, 'deprecated');
+  assert.equal(previewDep?.replacement, 'decision-model');
+  assert.equal(DEPRECATED_MODELS['decision-model-preview'], previewDep);
+  assert.equal(getModelDeprecation('decision-model'), null);
+
+  assert.deepEqual([...IMAGE_MODELS], ['decision-model', 'clef-omni']);
+  assert.equal(isImageCapableModel('decision-model'), true);
+  assert.equal(isImageCapableModel('clef-omni'), true);
+  assert.equal(isImageCapableModel('decision-model-preview'), false);
+
+  const ga = createProvider({
+    provider: 'dashscope',
+    apiKey: 'sk-test',
+    workspaceId: 'llm-test',
+    model: 'decision-model',
+  });
+  assert.equal(ga.model, 'decision-model');
+  assert.equal(ga.supportsImages, true);
+
+  const preview = createProvider({
+    provider: 'dashscope',
+    apiKey: 'sk-test',
+    workspaceId: 'llm-test',
+    model: 'decision-model-preview',
+  });
+  assert.equal(preview.model, 'decision-model-preview');
+  assert.equal(preview.supportsImages, false);
 });
 
 test('resolveModelForProvider：拒绝跨 provider 的模型组合', () => {

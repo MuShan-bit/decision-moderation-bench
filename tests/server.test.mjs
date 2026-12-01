@@ -167,7 +167,7 @@ process.env.DOTENV_PATH = path.join(TMP_ROOT, 'no-dotenv-file');
 process.env.DATASET_PATH = DATASET_FILE;
 process.env.MOCK_LATENCY_SCALE = '0';
 process.env.MODERATION_PROVIDER = 'dashscope';
-process.env.MODERATION_MODEL = 'decision-model-preview';
+process.env.MODERATION_MODEL = 'decision-model';
 process.env.DASHSCOPE_API_KEY = FAKE_KEY;
 process.env.SYSTEMONE_WORKSPACE_ID = 'llm-test-workspace';
 process.env.SYSTEMONE_REGION = 'cn-beijing';
@@ -256,16 +256,19 @@ test('GET /api/config', async () => {
   const { res, body } = await getJson('/api/config');
   assert.equal(res.status, 200);
   assert.deepEqual(body.providers, ['dashscope', 'bamboonode', 'jev', 'cloudflare', 'mock']);
-  assert.deepEqual(body.models, ['decision-model-preview']);
+  assert.deepEqual(body.models, ['decision-model', 'decision-model-preview']);
   assert.deepEqual(body.providerModels, {
-    dashscope: ['decision-model-preview'],
+    dashscope: ['decision-model', 'decision-model-preview'],
     bamboonode: ['startlux-decision-27b-autothink'],
     jev: ['jev-preview', 'jev-latest'],
     cloudflare: ['clef-omni'],
     mock: ['mock-rule-v1'],
   });
+  assert.equal(body.deprecatedModels['decision-model-preview']?.status, 'deprecated');
+  assert.equal(body.deprecatedModels['decision-model-preview']?.replacement, 'decision-model');
+  assert.deepEqual(body.imageModels, ['decision-model', 'clef-omni']);
   assert.equal(body.defaultProvider, 'dashscope');
-  assert.equal(body.defaultModel, 'decision-model-preview');
+  assert.equal(body.defaultModel, 'decision-model');
   assert.equal(body.taxonomy.length, 8);
   assert.deepEqual(
     body.taxonomy.map((t) => t.code),
@@ -734,7 +737,7 @@ test('数据集档案：/api/config 暴露 text / text-image / unsafebench / nsf
   assert.equal(body.defaultDataset, 'custom');
   const textImage = body.datasets.find((item) => item.id === 'text-image');
   assert.equal(textImage.modality, 'image');
-  assert.deepEqual(textImage.providers, ['cloudflare']);
+  assert.deepEqual(textImage.providers, ['dashscope', 'cloudflare']);
   assert.equal(textImage.available, true);
   const unsafeBench = body.datasets.find((item) => item.id === 'unsafebench');
   assert.equal(unsafeBench.labelMode, 'binary');
@@ -773,7 +776,7 @@ test('GET /api/images?dataset=text-image：按数据集目录取图，跨数据�
   assert.equal(unknown.body.code, 'UNKNOWN_DATASET');
 });
 
-test('POST /api/benchmark：图像数据集只允许 cloudflare（即使当前 provider 是 mock）', async () => {
+test('POST /api/benchmark：图像数据集仅允许支持图像的模型（拒绝 mock 与 decision-model-preview）', async () => {
   const res = await fetch(`${baseUrl}/api/benchmark`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -782,7 +785,23 @@ test('POST /api/benchmark：图像数据集只允许 cloudflare（即使当前 p
   assert.equal(res.status, 400);
   const body = await res.json();
   assert.equal(body.code, 'IMAGE_UNSUPPORTED');
-  assert.match(body.error, /cloudflare/);
+  assert.match(body.error, /dashscope.*cloudflare/);
+
+  // dashscope 即将下线的 decision-model-preview 仅文本，图像数据集必须拒绝
+  const previewRes = await fetch(`${baseUrl}/api/benchmark`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      provider: 'dashscope',
+      model: 'decision-model-preview',
+      dataset: 'text-image',
+      limit: 2,
+    }),
+  });
+  assert.equal(previewRes.status, 400);
+  const previewBody = await previewRes.json();
+  assert.equal(previewBody.code, 'IMAGE_UNSUPPORTED');
+  assert.match(previewBody.error, /decision-model/);
 
   // 文本数据集仍允许 mock
   const textRun = await fetch(`${baseUrl}/api/benchmark`, {

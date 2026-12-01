@@ -34,15 +34,16 @@ test('getConfig：默认值', () => {
   assert.equal(cfg.host, '127.0.0.1');
   assert.equal(cfg.provider, 'dashscope');
   assert.equal(cfg.effectiveProvider, 'mock'); // 无 key/workspace 自动回退
-  assert.equal(cfg.model, 'decision-model-preview');
+  assert.equal(cfg.model, 'decision-model');
   assert.equal(cfg.timeoutMs, 20000);
   assert.equal(cfg.maxRetries, 3);
   assert.deepEqual(cfg.concurrencyOptions, [1, 2, 4, 8, 16]);
   assert.equal(cfg.resultsDir, path.join(ROOT, 'results'));
   assert.equal(cfg.datasetPath, path.join(ROOT, 'data', 'eval', 'samples.jsonl'));
   assert.equal(cfg.publicDir, path.join(ROOT, 'public'));
+  assert.ok(cfg.models.includes('decision-model'));
   assert.ok(cfg.models.includes('decision-model-preview'));
-  assert.deepEqual(cfg.models, ['decision-model-preview']);
+  assert.deepEqual(cfg.models, ['decision-model', 'decision-model-preview']);
   assert.equal(cfg.workspaceConfigured, false);
   assert.equal(cfg.bamboonodeBaseUrl, 'https://api.bamboonode.dev/v1');
   assert.deepEqual(cfg.bamboonodeModels, ['startlux-decision-27b-autothink']);

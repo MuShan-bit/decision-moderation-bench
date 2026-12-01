@@ -4,13 +4,19 @@
 // 四个真实入口都用同一套 TypeSafe System One（typed-decision）协议：
 //   POST <endpoint>  {model, state, questions}
 // 区别只在 endpoint / API Key / 模型名：
-//   - dashscope  : 百炼 DashScope「决策模型（预览版）」decision-model-preview（workspace 专属域名）
+//   - dashscope  : 百炼 DashScope 决策模型 decision-model（正式版，支持文本与图像）
+//                  与 decision-model-preview（即将下线，仅文本；workspace 专属域名）
 //   - bamboonode : https://api.bamboonode.dev/v1/systemone，模型 startlux-decision-27b-autothink
 //   - jev        : https://api.typesafe.ai/v1/systemone，模型 jev-preview(1.14) / jev-latest(1.13)
 //   - cloudflare : https://api.cloudflare.com/client/v4/accounts/{id}/ai/run/@cf/cloudflare/clef-omni
 //                  模型 clef-omni，响应包在 {result,success,errors,messages} 信封里
 //   - mock       : 本地规则模拟，永远标注 simulated
-import { createSystemOneProvider, DEFAULT_MODEL as DASHSCOPE_MODEL, DEFAULT_TIMEOUT_MS } from './systemone.mjs';
+import {
+  createSystemOneProvider,
+  DEFAULT_MODEL as DASHSCOPE_MODEL,
+  LEGACY_PREVIEW_MODEL as DASHSCOPE_PREVIEW_MODEL,
+  DEFAULT_TIMEOUT_MS,
+} from './systemone.mjs';
 import {
   createCloudflareProvider,
   DEFAULT_BASE_URL as DEFAULT_CLOUDFLARE_BASE_URL,
@@ -19,6 +25,7 @@ import {
 } from './cloudflare.mjs';
 import { createMockProvider } from './mock.mjs';
 import {
+  DEFAULT_MODELS as DEFAULT_DASHSCOPE_MODELS,
   DEFAULT_BAMBOONODE_BASE_URL,
   DEFAULT_BAMBOONODE_MODELS,
   DEFAULT_CLOUDFLARE_MODELS,
@@ -29,6 +36,35 @@ import {
 export const PROVIDER_NAMES = Object.freeze(['dashscope', 'bamboonode', 'jev', 'cloudflare', 'mock']);
 export const MOCK_MODEL = 'mock-rule-v1';
 const PROVIDER_ALIASES = Object.freeze({ systemone: 'dashscope' });
+
+/** 即将下线 / 已废弃模型元数据（供后端配置下发、CLI 警告与前端标记） */
+export const DEPRECATED_MODELS = Object.freeze({
+  [DASHSCOPE_PREVIEW_MODEL]: Object.freeze({
+    status: 'deprecated',
+    label: '即将下线',
+    replacement: DASHSCOPE_MODEL,
+    message:
+      '阿里云百炼 decision-model-preview 即将下线，建议迁移至正式版 decision-model（支持文本与图像输入）。',
+  }),
+});
+
+/** 支持图像输入的模型列表（不含仅文本的 decision-model-preview） */
+export const IMAGE_MODELS = Object.freeze([DASHSCOPE_MODEL, CLOUDFLARE_MODEL]);
+
+/** 判断指定模型是否支持图像输入 */
+export function isImageCapableModel(model) {
+  const name = String(model ?? '').trim();
+  if (!name) return false;
+  return name === DASHSCOPE_MODEL || name.includes(CLOUDFLARE_MODEL);
+}
+
+/** 返回模型的即将下线元数据；非废弃模型返回 null */
+export function getModelDeprecation(model) {
+  const name = String(model ?? '').trim();
+  return name && Object.prototype.hasOwnProperty.call(DEPRECATED_MODELS, name)
+    ? DEPRECATED_MODELS[name]
+    : null;
+}
 
 /** 兼容旧配置：历史 provider 名 systemone 统一归一为 dashscope。 */
 export function normalizeProviderName(provider) {
@@ -46,7 +82,8 @@ export class ProviderConfigError extends Error {
 
 /** provider → 可用模型列表（用于前端级联筛选与后端校验） */
 export function providerModels(cfg = {}) {
-  const models = Array.isArray(cfg.models) && cfg.models.length ? cfg.models : [DASHSCOPE_MODEL];
+  const models =
+    Array.isArray(cfg.models) && cfg.models.length ? cfg.models : [...DEFAULT_DASHSCOPE_MODELS];
   const bamboonodeModels =
     Array.isArray(cfg.bamboonodeModels) && cfg.bamboonodeModels.length
       ? cfg.bamboonodeModels
@@ -223,13 +260,16 @@ export function createProvider(options = {}) {
     );
   }
 
+  const resolvedModel = options.model || DASHSCOPE_MODEL;
   return createSystemOneProvider({
     name: 'dashscope',
     apiKey,
     workspaceId,
     region: options.region,
     baseUrl: systemoneBaseUrl,
-    model: options.model || DASHSCOPE_MODEL,
+    model: resolvedModel,
+    supportsImages: isImageCapableModel(resolvedModel),
+    imageFormat: 'data-url',
     timeoutMs: options.timeoutMs || DEFAULT_TIMEOUT_MS,
     maxRetries: options.maxRetries,
     ensemble: options.ensemble,
@@ -242,6 +282,7 @@ export {
   createSystemOneProvider,
   createCloudflareProvider,
   createMockProvider,
+  DEFAULT_DASHSCOPE_MODELS,
   DEFAULT_BAMBOONODE_BASE_URL,
   DEFAULT_BAMBOONODE_MODELS,
   DEFAULT_CLOUDFLARE_BASE_URL,
@@ -251,4 +292,5 @@ export {
   CLOUDFLARE_MODEL,
   CLOUDFLARE_MODEL_PATH,
   DASHSCOPE_MODEL,
+  DASHSCOPE_PREVIEW_MODEL,
 };

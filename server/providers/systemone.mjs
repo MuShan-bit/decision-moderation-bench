@@ -1,11 +1,13 @@
-// 阿里云百炼 DashScope「决策模型（预览版）」provider —— TypeSafe System One 协议。
+// 阿里云百炼 DashScope 决策模型 provider —— TypeSafe System One 协议。
 // 接口：POST https://{WorkspaceId}.{region}.maas.aliyuncs.com/compatible-mode/v1/systemone
 // 特点：一次前向完成分类/评分（不生成文本），返回概率分布与置信度；用于内容审核判定。
+// 模型：正式版 decision-model（支持文本与图像输入）；decision-model-preview（即将下线，仅文本）。
 // 契约：与 mock provider 相同（name/model/simulated/judge）。
 import { createLimiter, sleep, abortError } from '../lib/limiter.mjs';
 import { TAXONOMY, CATEGORY_LABELS } from '../moderation.mjs';
 
-export const DEFAULT_MODEL = 'decision-model-preview';
+export const DEFAULT_MODEL = 'decision-model';
+export const LEGACY_PREVIEW_MODEL = 'decision-model-preview';
 export const DEFAULT_REGION = 'cn-beijing';
 export const DEFAULT_TIMEOUT_MS = 20000;
 export const RETRY_DELAYS_MS = Object.freeze([500, 1500, 3000]);
@@ -74,6 +76,18 @@ export function normalizeImages(images) {
     .filter((image) => image.base64.length > 0);
 }
 
+/** 按协议格式序列化图片输入：base64（Cloudflare clef-omni）或 data-url（百炼 decision-model） */
+export function serializeImages(images, imageFormat = 'base64') {
+  const normalized = normalizeImages(images);
+  if (!normalized.length) return [];
+  if (imageFormat === 'data-url') {
+    return normalized.map((image) => ({
+      url: `data:${image.content_type};base64,${image.base64}`,
+    }));
+  }
+  return normalized;
+}
+
 /** 后处理阈值：category 的违规类别概率 / attack / harmful 达到阈值即判为对应违规 */
 export const ENSEMBLE_THRESHOLDS = Object.freeze({
   categoryProb: 0.35,
@@ -84,10 +98,11 @@ export const ENSEMBLE_THRESHOLDS = Object.freeze({
 /**
  * 构造 System One 请求体（导出便于测试）。
  * ensemble=false 时只问 category+severity（纯 argmax 模式）；
- * options.images 非空时按 clef-omni 多模态协议附带图片，并把 instructions 切换为图片措辞。
+ * options.images 非空时附带图片（按 imageFormat 编码为 base64 或 data-url），并把 instructions 切换为图片措辞。
  */
 export function buildSystemOnePayload(text, options = {}) {
-  const images = normalizeImages(options.images);
+  const imageFormat = options.imageFormat || 'base64';
+  const images = serializeImages(options.images, imageFormat);
   const imageMode = images.length > 0;
 
   // 二分类数据集（如 UnsafeBench）只有 safe / unsafe，请求体只保留一个 choice 题；
@@ -333,6 +348,7 @@ function identityResponse(data) {
  *   maxRetries?: number,
  *   unwrap?: (data: any) => any,
  *   supportsImages?: boolean,
+ *   imageFormat?: 'base64'|'data-url',
  *   fetchImpl?: typeof fetch,
  * }} options
  */
@@ -346,6 +362,7 @@ export function createSystemOneProvider(options = {}) {
   const maxRetries = Math.max(0, Math.floor(Number(options.maxRetries) ?? 3));
   const ensemble = options.ensemble !== false;
   const supportsImages = options.supportsImages === true;
+  const imageFormat = options.imageFormat || 'base64';
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   // 网关响应信封不同（如 Cloudflare REST {result,...}），由 provider 传入适配函数归一化
   const unwrap = typeof options.unwrap === 'function' ? options.unwrap : identityResponse;
@@ -374,7 +391,9 @@ export function createSystemOneProvider(options = {}) {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
         },
-        body: JSON.stringify(buildSystemOnePayload(text, { ensemble, model, images, labelMode })),
+        body: JSON.stringify(
+          buildSystemOnePayload(text, { ensemble, model, images, imageFormat, labelMode }),
+        ),
         signal: combinedSignal,
       });
       const bodyText = await response.text();

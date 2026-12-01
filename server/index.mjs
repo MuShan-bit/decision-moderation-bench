@@ -23,6 +23,8 @@ import {
 import { taxonomyConfig } from './moderation.mjs';
 import {
   PROVIDER_NAMES,
+  DEPRECATED_MODELS,
+  IMAGE_MODELS,
   createProvider,
   providerModels,
   resolveModelForProvider,
@@ -341,6 +343,8 @@ function handleConfig(req, res) {
     models: cfg.models,
     // 级联筛选：前端切换 provider 时只展示 providerModels[provider] 里的模型
     providerModels: providerModels(cfg),
+    deprecatedModels: DEPRECATED_MODELS,
+    imageModels: [...IMAGE_MODELS],
     defaultProvider: cfg.effectiveProvider,
     defaultModel: resolveModelForProvider(cfg.effectiveProvider, '', cfg),
     taxonomy: taxonomyConfig(),
@@ -514,7 +518,7 @@ function handleStartBenchmark(req, res) {
     }
 
     const providerName = resolveProviderName(body.provider);
-    // 图像评测集当前只允许 cloudflare（clef-omni），在创建任务前就拒绝
+    // 图像评测集当前只允许 dashscope（decision-model）与 cloudflare（clef-omni），在创建任务前就拒绝
     assertDatasetProvider(selection, providerName);
 
     let requestedLimit = dataset.samples.length;

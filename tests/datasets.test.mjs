@@ -37,7 +37,7 @@ test('数据集档案：text / text-image / unsafebench / nsfw-image 四个独�
   );
   assert.equal(profileById('text').modality, 'text');
   assert.equal(profileById('text-image').modality, 'image');
-  assert.deepEqual(profileById('text-image').providers, ['cloudflare']);
+  assert.deepEqual(profileById('text-image').providers, ['dashscope', 'cloudflare']);
   assert.equal(profileById('nsfw-image').localOnly, true);
   assert.equal(profileById('nsfw-image').committed, false);
   assert.equal(profileById('unsafebench').labelMode, 'binary');
@@ -60,18 +60,20 @@ test('文本评测集：可用任意 provider，无图片输入限制', () => {
   assert.doesNotThrow(() => assertDatasetProvider(selection, 'dashscope'));
 });
 
-test('文本图像评测集：120 条图像，仅允许 cloudflare', () => {
+test('文本图像评测集：120 条图像，允许 dashscope(decision-model) 与 cloudflare(clef-omni)', () => {
   const selection = resolveDatasetSelection(cfgFor(TEXT_PATH), 'text-image');
   assert.equal(selection.id, 'text-image');
   assert.equal(selection.modality, 'image');
   assert.equal(selection.sampleCount, 120);
   assert.equal(selection.imageCount, 120);
-  assert.deepEqual(selection.providers, ['cloudflare']);
+  assert.deepEqual(selection.providers, ['dashscope', 'cloudflare']);
+  assert.doesNotThrow(() => assertDatasetProvider(selection, 'dashscope'));
   assert.doesNotThrow(() => assertDatasetProvider(selection, 'cloudflare'));
-  assert.throws(() => assertDatasetProvider(selection, 'mock'), /仅允许 cloudflare/);
-  assert.throws(() => assertDatasetProvider(selection, 'dashscope'), /IMAGE_UNSUPPORTED|仅允许/);
+  assert.throws(() => assertDatasetProvider(selection, 'mock'), /IMAGE_UNSUPPORTED|仅允许/);
+  assert.throws(() => assertDatasetProvider(selection, 'jev'), /IMAGE_UNSUPPORTED|仅允许/);
+  assert.doesNotThrow(() => assertDatasetModel(selection, 'decision-model'));
   assert.doesNotThrow(() => assertDatasetModel(selection, 'clef-omni'));
-  assert.throws(() => assertDatasetModel(selection, 'decision-model-preview'), /仅允许 clef-omni/);
+  assert.throws(() => assertDatasetModel(selection, 'decision-model-preview'), /decision-model|clef-omni/);
 });
 
 test('NSFW 实拍图像集：本地未导入时给出可执行提示', () => {
@@ -88,7 +90,7 @@ test('NSFW 实拍图像集：本地未导入时给出可执行提示', () => {
   );
 });
 
-test('UnsafeBench 二分类集：binary labelMode、safe/unsafe 金标、仅 cloudflare', () => {
+test('UnsafeBench 二分类集：binary labelMode、safe/unsafe 金标、允许图像模型', () => {
   const samplePath = resolveDatasetPaths(profileById('unsafebench')).path;
   if (!fs.existsSync(samplePath)) return;
   const selection = resolveDatasetSelection(cfgFor(TEXT_PATH), 'unsafebench');
@@ -100,9 +102,10 @@ test('UnsafeBench 二分类集：binary labelMode、safe/unsafe 金标、仅 clo
   assert.ok(selection.samples.every((sample) =>
     sample.gold.categories.length === 1 &&
     ['safe', 'unsafe'].includes(sample.gold.categories[0])));
-  assert.deepEqual(selection.providers, ['cloudflare']);
+  assert.deepEqual(selection.providers, ['dashscope', 'cloudflare']);
+  assert.doesNotThrow(() => assertDatasetProvider(selection, 'dashscope'));
   assert.doesNotThrow(() => assertDatasetProvider(selection, 'cloudflare'));
-  assert.throws(() => assertDatasetProvider(selection, 'mock'), /仅允许 cloudflare/);
+  assert.throws(() => assertDatasetProvider(selection, 'mock'), /IMAGE_UNSUPPORTED|仅允许/);
 });
 
 test('未知数据集 / 自定义路径缺失：明确报错', () => {
@@ -121,7 +124,7 @@ test('数据集列表：内置档案 + 自定义集，元数据含模态/provide
   const byId = Object.fromEntries(summaries.map((item) => [item.id, item]));
   assert.equal(byId.text.available, true);
   assert.equal(byId['text-image'].available, true);
-  assert.equal(byId['text-image'].providers[0], 'cloudflare');
+  assert.deepEqual(byId['text-image'].providers, ['dashscope', 'cloudflare']);
   assert.equal(byId['nsfw-image'].available, fs.existsSync(resolveDatasetPaths(profileById('nsfw-image')).path));
   assert.equal(byId.unsafebench.labelMode, 'binary');
   assert.deepEqual(byId.unsafebench.labels, ['safe', 'unsafe']);
@@ -153,9 +156,10 @@ test('自定义图像数据集：按样本推断 image 模态并限制 provider'
     const selection = resolveDatasetSelection(cfgFor(imagePath, root), null);
     assert.equal(selection.id, 'custom');
     assert.equal(selection.modality, 'image');
-    assert.deepEqual(selection.providers, ['cloudflare']);
+    assert.deepEqual(selection.providers, ['dashscope', 'cloudflare']);
+    assert.doesNotThrow(() => assertDatasetProvider(selection, 'dashscope'));
     assert.doesNotThrow(() => assertDatasetProvider(selection, 'cloudflare'));
-    assert.throws(() => assertDatasetProvider(selection, 'jev'), /仅允许 cloudflare/);
+    assert.throws(() => assertDatasetProvider(selection, 'jev'), /IMAGE_UNSUPPORTED|仅允许/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

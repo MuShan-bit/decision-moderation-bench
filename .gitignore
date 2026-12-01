@@ -10,3 +10,9 @@ __pycache__/
 
 # 真实图像评测集仅本地保存（含 NSFW 实拍图，不入库）
 data/real-images/
+
+# 构建产物、发版暂存与导出目录
+dist/
+exports/
+.release-staging/
+.pages-releases/

@@ -3,12 +3,21 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Multi-model decision-model content moderation benchmark: reproducible Chinese eval set, web console, run history, model comparison and CLI runner.",
+  "description": "Multi-model text & image decision-model content moderation benchmark: reproducible eval sets, CLI runner, dated result releases and zero-dependency GitHub Pages showcase.",
+  "bin": {
+    "dmb": "./scripts/cli.mjs",
+    "decision-moderation-bench": "./scripts/cli.mjs"
+  },
   "scripts": {
     "start": "node server/index.mjs",
     "dev": "node --watch server/index.mjs",
     "data": "python3 scripts/prepare_data.py",
+    "cli": "node scripts/cli.mjs",
     "bench": "node scripts/benchmark.mjs",
+    "suite": "node scripts/run-suite.mjs",
+    "export": "node scripts/export-report.mjs",
+    "pages:build": "node scripts/build-pages.mjs",
+    "release": "node scripts/release.mjs",
     "test": "node --test tests/"
   },
   "engines": { "node": ">=20" }

@@ -1,6 +1,8 @@
 # 跑分报告：决策模型内容审核 —— 速度与准确率
 
-> 被测服务：阿里云百炼 **决策模型（预览版）** `decision-model-preview`（TypeSafe System One 协议）；扩展对比 BambooNode 网关 **StartLux** `startlux-decision-27b-autothink`、Jev / TypeSafe 官方网关 `jev-preview`
+> **⚠️ 模型下线提示**：本报告基于 2026-10-23/24 首次评测，所测阿里云百炼预览版 `decision-model-preview` **即将下线**；正式版 `decision-model`（支持文本与图像）已上线并完成全量文本 + 图像评测，最新多模型对比见 **[README.md](README.md)**（English）与 **[README.zh-CN.md](README.zh-CN.md)**（简体中文）。
+
+> 被测服务：阿里云百炼 **决策模型（预览版，即将下线）** `decision-model-preview`（TypeSafe System One 协议）；扩展对比 BambooNode 网关 **StartLux** `startlux-decision-27b-autothink`、Jev / TypeSafe 官方网关 `jev-preview`
 > 评测集：**825 条**带金标中文样本（违规 63.6%），5 个公开来源，`seed=42` 可复现
 > 跑分日期：2026-10-23（百炼 / StartLux）、2026-10-24（Jev）· 环境：macOS / Node v24.19 · 地域 cn-beijing
 

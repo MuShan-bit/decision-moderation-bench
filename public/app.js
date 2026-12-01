@@ -37,6 +37,9 @@
     categories: [],
     // provider -> 可用模型列表（后端 /api/config 下发，用于级联筛选）
     providerModels: null,
+    // 即将下线模型元数据 & 支持图像的模型列表
+    deprecatedModels: {},
+    imageModels: ['decision-model', 'clef-omni'],
     // 数据集档案：text / text-image / unsafebench / nsfw-image / custom
     datasets: [],
     datasetId: null,
@@ -246,11 +249,46 @@
     }
   }
 
+  function modelDeprecation(modelName) {
+    const map = state.deprecatedModels || {};
+    return modelName && Object.prototype.hasOwnProperty.call(map, modelName) ? map[modelName] : null;
+  }
+
+  function isImageModel(modelName) {
+    const name = String(modelName || '').trim();
+    if (!name) return false;
+    const allowed = Array.isArray(state.imageModels) && state.imageModels.length
+      ? state.imageModels
+      : ['decision-model', 'clef-omni'];
+    return allowed.includes(name) || name.includes('clef-omni');
+  }
+
   function modelsForProvider(providerName) {
     const mapped = state.providerModels && state.providerModels[providerName];
-    if (Array.isArray(mapped) && mapped.length) return mapped;
-    if (providerName === 'mock') return ['mock-rule-v1'];
-    return Array.isArray(state.config?.models) ? state.config.models : [];
+    let models = Array.isArray(mapped) && mapped.length
+      ? [...mapped]
+      : providerName === 'mock'
+        ? ['mock-rule-v1']
+        : Array.isArray(state.config?.models)
+          ? [...state.config.models]
+          : [];
+    // 图像数据集只展示支持图片输入的模型（排除仅文本的 decision-model-preview）
+    if (currentDatasetMeta()?.modality === 'image') {
+      models = models.filter((name) => isImageModel(name));
+    }
+    return models;
+  }
+
+  function updateModelWarn(modelName) {
+    const warn = $('modelWarn');
+    if (!warn) return;
+    const dep = modelDeprecation(modelName);
+    if (dep) {
+      warn.textContent = dep.message || `${modelName} ${dep.label || '即将下线'}，建议迁移至 ${dep.replacement || '新版本'}。`;
+      warn.hidden = false;
+      return;
+    }
+    warn.hidden = true;
   }
 
   /** Provider → Model 级联：切换 provider 时只展示该 provider 能用的模型 */
@@ -260,8 +298,11 @@
     const models = modelsForProvider(providerName);
     modelSelect.textContent = '';
     for (const name of models) {
-      const option = el('option', '', name);
+      const dep = modelDeprecation(name);
+      const label = dep ? `${name}（${dep.label || '即将下线'}）` : name;
+      const option = el('option', '', label);
       option.value = name;
+      if (dep?.message) option.title = dep.message;
       modelSelect.appendChild(option);
     }
     if (!models.length) {
@@ -273,6 +314,7 @@
     const wanted = models.includes(preferred) ? preferred : models[0];
     if (wanted) modelSelect.value = wanted;
     modelSelect.disabled = models.length === 0;
+    updateModelWarn(modelSelect.value);
   }
 
   function updateProviderWarn(providerName) {
@@ -362,14 +404,15 @@
   function updateDatasetWarn(meta) {
     const warn = $('datasetWarn');
     if (!warn) return;
+    const imageModelsText = (state.imageModels && state.imageModels.length ? state.imageModels : ['decision-model', 'clef-omni']).join(' / ');
     const providerNote = meta && Array.isArray(meta.providers) && meta.providers.length
-      ? `当前仅允许 ${meta.providers.join(' / ')}（clef-omni）。`
+      ? `当前仅允许 ${meta.providers.join(' / ')}（${imageModelsText}）。`
       : '';
     if (meta && meta.labelMode === 'binary') {
       warn.textContent = `数据集「${meta.name}」为 safe/unsafe 二分类评测集：请求体只包含 safe、unsafe 两个选项，不发送细分类别。${providerNote}`;
       warn.hidden = false;
     } else if (providerNote) {
-      warn.textContent = `数据集「${meta.name}」为图像评测集，${providerNote}选择其他 provider 会被后端拒绝。`;
+      warn.textContent = `数据集「${meta.name}」为图像评测集，${providerNote}选择其他 provider 或纯文本模型会被后端拒绝。`;
       warn.hidden = false;
     } else {
       warn.hidden = true;
@@ -521,12 +564,13 @@
     const wrap = $('resultMeta');
     if (!wrap) return;
     wrap.textContent = '';
+    const modelDep = modelDeprecation(result.model);
     const items = [
       ['run', result.runId],
       ['数据集', result.config?.datasetName || result.config?.dataset
         || ((Number(result.config?.imageCount) || 0) > 0 ? 'text-image（旧结果）' : '—')],
       ['判定', result.config?.labelMode === 'binary' ? 'safe / unsafe 二分类' : '细分类别'],
-      ['模型', `${result.provider} · ${result.model}`],
+      ['模型', `${result.provider} · ${result.model}${modelDep ? `（${modelDep.label || '即将下线'}）` : ''}`],
       ['并发', String(result.config?.concurrency ?? '—')],
       ['样本', String(result.config?.limit ?? '—')],
       ['开始', fmtTime(result.startedAt)],
@@ -1082,6 +1126,12 @@
       const title = el('span', 'history-group-title');
       title.appendChild(el('span', 'prov-dot'));
       title.appendChild(el('b', '', `${group.provider} · ${group.model}`));
+      const groupDep = modelDeprecation(group.model);
+      if (groupDep) {
+        const tag = el('span', 'tag-deprecated', groupDep.label || '即将下线');
+        tag.title = groupDep.message || '';
+        title.appendChild(tag);
+      }
       head.appendChild(title);
       head.appendChild(el('span', '', `${group.runs.length} 次跑分`));
       box.appendChild(head);
@@ -1112,6 +1162,12 @@
     const title = el('div', 'history-title');
     title.appendChild(el('span', 'history-provider', run.provider));
     title.appendChild(el('span', 'history-model', run.model));
+    const dep = modelDeprecation(run.model);
+    if (dep) {
+      const tag = el('span', 'tag-deprecated', dep.label || '即将下线');
+      tag.title = dep.message || '';
+      title.appendChild(tag);
+    }
     title.appendChild(el('span', 'history-runid', run.runId));
     if (run.simulated) title.appendChild(el('span', 'tag-sim', '模拟'));
     identity.appendChild(title);
@@ -1251,7 +1307,8 @@
       dot.style.background = runColor(index);
       dot.style.marginRight = '6px';
       th.appendChild(dot);
-      th.appendChild(el('span', 'th-model', run.model));
+      const dep = modelDeprecation(run.model);
+      th.appendChild(el('span', 'th-model', dep ? `${run.model} (${dep.label || '即将下线'})` : run.model));
       th.appendChild(el('span', 'th-sub', `${run.provider} · #${shortRunId(run.runId)}`));
       headRow.appendChild(th);
     });
@@ -1435,7 +1492,8 @@
       dot.style.background = runColor(index);
       dot.style.marginRight = '6px';
       th.appendChild(dot);
-      th.appendChild(el('span', 'th-model', run.model));
+      const dep = modelDeprecation(run.model);
+      th.appendChild(el('span', 'th-model', dep ? `${run.model} (${dep.label || '即将下线'})` : run.model));
       th.appendChild(el('span', 'th-sub', `${run.provider} · #${shortRunId(run.runId)}`));
       headRow.appendChild(th);
     });
@@ -1927,6 +1985,10 @@
       refreshModelOptions(event.target.value);
     });
 
+    $('modelSelect')?.addEventListener('change', (event) => {
+      updateModelWarn(event.target.value);
+    });
+
     $('verdictFilter')?.addEventListener('click', (event) => {
       const btn = event.target.closest('button[data-filter]');
       if (!btn) return;
@@ -2017,6 +2079,14 @@
         config.providerModels && typeof config.providerModels === 'object'
           ? config.providerModels
           : null;
+      state.deprecatedModels =
+        config.deprecatedModels && typeof config.deprecatedModels === 'object'
+          ? config.deprecatedModels
+          : {};
+      state.imageModels =
+        Array.isArray(config.imageModels) && config.imageModels.length
+          ? config.imageModels
+          : ['decision-model', 'clef-omni'];
       state.datasets = Array.isArray(config.datasets) ? config.datasets : [];
       populateControls();
       setBadges(health, config);

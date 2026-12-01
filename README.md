@@ -16,9 +16,10 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-3DA639?logo=opensourceinitiative&logoColor=white"></a>
   <a href="https://github.com/MuShan-bit/decision-moderation-bench/actions/workflows/test.yml"><img alt="tests workflow" src="https://github.com/MuShan-bit/decision-moderation-bench/actions/workflows/test.yml/badge.svg"></a>
+  <a href="https://mushan-bit.github.io/decision-moderation-bench/"><img alt="GitHub Pages Showcase" src="https://img.shields.io/badge/Pages-Live%20Showcase-2dd4bf?logo=githubpages&logoColor=white"></a>
   <img alt="Node.js 20+" src="https://img.shields.io/badge/Node.js-20%2B-339933">
   <img alt="dependencies: 0" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="tests: 106 passed" src="https://img.shields.io/badge/tests-106%20passed-brightgreen">
+  <img alt="tests: 116 passed" src="https://img.shields.io/badge/tests-116%20passed-brightgreen">
   <img alt="providers: dashscope / bamboonode / jev / cloudflare / mock" src="https://img.shields.io/badge/providers-dashscope%20%7C%20bamboonode%20%7C%20jev%20%7C%20cloudflare%20%7C%20mock-5eead4">
   <a href="https://github.com/MuShan-bit/decision-moderation-bench"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-decision--moderation--bench-181717?logo=github"></a>
 </p>
@@ -42,6 +43,8 @@ Evaluates real TypeSafe **System One / typed-decision** models—Alibaba Cloud D
 - **Grouped Run History with Pagination & Deletion**: Every run saves independently to `results/<runId>.json` (6 per page); deleting the latest run automatically falls back `latest.json` to the previous run
 - **Side-by-Side Model Comparison**: Select 2–6 runs to compare quality metrics, P50/P95 latency, throughput, and per-category F1; automatically warns when sample counts or concurrency differ
 - **Full Built-In Visualizations**: KPI cards, latency histogram, 2×2 confusion matrix, per-category F1 bar chart, per-source breakdown, searchable sample explorer, and single-text moderation tester
+- **GitHub Pages Live Showcase & Historical Versions**: Automatically publishes a zero-backend static showcase ([Live Demo](https://mushan-bit.github.io/decision-moderation-bench/)) for every dated release (`vYYYY.MM.DD`), supporting version switching, dataset filtering, drag-and-drop **local CLI JSON import** for side-by-side comparison, and **CSV / Markdown / HTML / PDF** report exports
+- **Unified CLI & One-Click Dated Releases**: Run single models (`dmb bench`), full preset suites (`dmb suite`), report exports (`dmb export`), static site builds (`dmb build-pages`), and dated GitHub Releases (`dmb release`) that attach sanitized result archives while strictly omitting local real NSFW/UnsafeBench photos
 - **Zero Dependencies**: Backend uses only Node.js built-ins (`node:http`, `node:fs`, global `fetch`); frontend is vanilla HTML/CSS/JS with inline SVG charts—no CDN, no bundler, no `npm install`
 - **Offline Ready**: Automatically falls back to `mock` when no API key is configured, clearly badged as simulated so demo runs are never confused with real benchmarks
 
@@ -287,37 +290,43 @@ You can also start with no API keys at all—the server automatically falls back
 - `data/real-images/`: Local real-image sets (`unsafebench` / `nsfw-image`), excluded from git
 - Rebuild text dataset with `python3 scripts/prepare_data.py` (Python stdlib only, `seed=42`; raw upstream files go in gitignored `data/raw/`, see [data/README.md](data/README.md))
 
-## ⌨️ CLI Runner
+## ⌨️ CLI Runner & Dated Releases
+
+All benchmarking, report export, static showcase building, and GitHub Release publishing are unified under `scripts/cli.mjs` (registered as `dmb` / `decision-moderation-bench` in `package.json`):
 
 ```bash
-# DashScope GA decision-model: full 825-sample text benchmark (concurrency 4)
-node scripts/benchmark.mjs --provider dashscope --model decision-model --concurrency 4
+# View all CLI commands
+node scripts/cli.mjs --help
 
-# DashScope GA decision-model: 120-sample screenshot image benchmark
-node scripts/benchmark.mjs --provider dashscope --model decision-model --dataset text-image --concurrency 4
+# 1. Single-model benchmark (text / screenshot images / UnsafeBench / local NSFW)
+node scripts/cli.mjs bench --provider dashscope --model decision-model --concurrency 4
+node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset text-image --concurrency 4
+node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset unsafebench --limit 50 --concurrency 4
+node scripts/cli.mjs bench --provider bamboonode --model startlux-decision-27b-autothink --concurrency 4
+node scripts/cli.mjs bench --provider jev --model jev-preview --concurrency 4
+node scripts/cli.mjs bench --provider cloudflare --model clef-omni --dataset text-image --concurrency 4
 
-# DashScope GA decision-model: 50-sample UnsafeBench binary image benchmark
-node scripts/benchmark.mjs --provider dashscope --model decision-model --dataset unsafebench --limit 50 --concurrency 4
+# 2. Run the full preset evaluation suite across all configured providers & available datasets
+node scripts/cli.mjs suite --dry-run
+node scripts/cli.mjs suite
 
-# DashScope decision-model-preview (deprecated / text-only)
-node scripts/benchmark.mjs --provider dashscope --model decision-model-preview --concurrency 4
+# 3. Export single run or comparison reports (CSV / Markdown / HTML; Web UI also exports PDF)
+node scripts/cli.mjs export --input results/latest.json --formats csv,md,html --out exports/
+node scripts/cli.mjs export --input results/ --formats md,html,csv --version v2026.12.01 --out exports/
 
-# StartLux (BambooNode)
-node scripts/benchmark.mjs --provider bamboonode --model startlux-decision-27b-autothink --concurrency 4
+# 4. Build the static GitHub Pages showcase locally (dist/)
+node scripts/cli.mjs build-pages --from-results results/ --out dist/
 
-# Jev official gateway
-node scripts/benchmark.mjs --provider jev --model jev-preview --concurrency 4
-
-# Cloudflare Workers AI clef-omni (text / screenshot images)
-node scripts/benchmark.mjs --provider cloudflare --model clef-omni --concurrency 4
-node scripts/benchmark.mjs --provider cloudflare --model clef-omni --dataset text-image --concurrency 4
-
-# Quick smoke test / custom output directory / pure argmax ablation
-node scripts/benchmark.mjs --provider dashscope --model decision-model --limit 20 --concurrency 2 --out /tmp/bench
-node scripts/benchmark.mjs --provider dashscope --model decision-model --limit 200 --pure
+# 5. Publish a dated GitHub Release (vYYYY.MM.DD) with sanitized result bundles & trigger Pages update
+node scripts/cli.mjs release --dry-run
+node scripts/cli.mjs release
+# Or run the full suite first and then publish:
+node scripts/cli.mjs release --run-suite
 ```
 
-Results are written atomically to `results/<runId>.json` and `results/latest.json`. Use `--out` to avoid overwriting main results.
+- **Local-First Release Flow**: Because local `unsafebench` and `nsfw-image` sets stay strictly local, run `suite` / `bench` locally and publish with `dmb release`. The packager strips bulky `raw` strings, attaches sanitized JSON bundles, `results-vYYYY.MM.DD.tar.gz`, Markdown & HTML reports, and **never packages raw real-image files** from `data/real-images/`.
+- **Automatic GitHub Pages Refresh**: Publishing a GitHub Release automatically triggers `.github/workflows/pages.yml`, which fetches all published `benchmark-results-*.json` release bundles, rebuilds the multi-version static showcase (with historical date version switcher + local JSON drag-and-drop import), and deploys to GitHub Pages.
+- Results from single runs are written atomically to `results/<runId>.json` and `results/latest.json` (`--out` overrides the output directory).
 
 ## 🔌 HTTP API
 
@@ -378,7 +387,7 @@ Full schemas and error codes are documented in [docs/CONTRACT.md](docs/CONTRACT.
 ## ✅ Tests
 
 ```bash
-npm test          # node --test tests/  → 106 tests
+npm test          # node --test tests/  → 116 tests
 ```
 
 Covers: taxonomy & verdict parsing, `.env` loading & fallback, end-to-end `mock` benchmark, metric computation, all HTTP endpoints, provider/model cascading, deprecation metadata (`decision-model-preview`) & multimodal capabilities (`decision-model` vs `clef-omni`), DashScope `data-url` & Cloudflare `base64` image payloads, image sample validation/reading/CSV export, `/api/images` security & `IMAGE_UNSUPPORTED` guards, dataset profiles, UnsafeBench binary payloads/metrics, real-image import validation, history pagination/deletion, and static path-traversal protection.

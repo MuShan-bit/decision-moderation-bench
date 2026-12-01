@@ -16,9 +16,10 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-3DA639?logo=opensourceinitiative&logoColor=white"></a>
   <a href="https://github.com/MuShan-bit/decision-moderation-bench/actions/workflows/test.yml"><img alt="tests workflow" src="https://github.com/MuShan-bit/decision-moderation-bench/actions/workflows/test.yml/badge.svg"></a>
+  <a href="https://mushan-bit.github.io/decision-moderation-bench/"><img alt="GitHub Pages 展示台" src="https://img.shields.io/badge/Pages-%E5%9C%A8%E7%BA%BF%E5%B1%95%E7%A4%BA%E5%8F%B0-2dd4bf?logo=githubpages&logoColor=white"></a>
   <img alt="Node.js 20+" src="https://img.shields.io/badge/Node.js-20%2B-339933">
   <img alt="dependencies: 0" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="tests: 106 passed" src="https://img.shields.io/badge/tests-106%20passed-brightgreen">
+  <img alt="tests: 116 passed" src="https://img.shields.io/badge/tests-116%20passed-brightgreen">
   <img alt="providers: dashscope / bamboonode / jev / cloudflare / mock" src="https://img.shields.io/badge/providers-dashscope%20%7C%20bamboonode%20%7C%20jev%20%7C%20cloudflare%20%7C%20mock-5eead4">
   <a href="https://github.com/MuShan-bit/decision-moderation-bench"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-decision--moderation--bench-181717?logo=github"></a>
 </p>
@@ -42,6 +43,8 @@
 - **跑分记录按模型分组 + 分页 / 删除**：每次跑分独立保存为 `results/<runId>.json`，每页 6 条，可翻页查看或删除；删除 latest 会自动回退到上一条
 - **模型对比视图**：勾选 2–6 条记录，并排比较质量指标、P50/P95、吞吐、分类别 F1；样本数/并发不同会自动提示不可直接比较
 - **完整可视化**：准确率/P/R/F1、延迟直方图、混淆矩阵、分类别 F1、来源细分、逐条样本浏览器、单条文本体验
+- **GitHub Pages 多版本展示台 + 本地 JSON 导入导出**：每次发布日期版本（`vYYYY.MM.DD`）自动重建并部署纯静态 [在线展示台](https://mushan-bit.github.io/decision-moderation-bench/)，支持切换历史日期版本、按数据集筛选、拖拽导入本地 CLI 产出的 `results/*.json` 与官方结果横向对比，以及一键导出 **CSV / Markdown / HTML / PDF** 报告
+- **统一 CLI 与一键发版工具**：提供 `dmb bench / suite / export / build-pages / release` 子命令，本地跑完预设矩阵（含 `unsafebench` / `nsfw-image`）后一键发布带测试结果集附件的 GitHub Release，打包时自动脱敏并严禁上传任何本地实拍原图
 - **零依赖**：后端 `node:http` + 全局 `fetch`，前端原生 HTML/CSS/JS + 内联 SVG 图表；无 CDN、无构建步骤
 - **离线可跑**：未配置真实 Key 时自动降级 `mock`，界面明确标注「模拟模式」，不会把模拟结果当真实结果
 
@@ -301,37 +304,43 @@ npm start
 6. **单条体验**：粘贴文本调用 `/api/moderate` 查看 verdict；
 7. **导出**：当前结果可导出 CSV（含逐条预测、延迟、tokens 与原文）。
 
-## ⌨️ CLI 跑分
+## ⌨️ CLI 跑分、多格式导出与日期版本发版
+
+全部跑分、导出、静态站点构建与发版能力已统一收敛到 `scripts/cli.mjs`（在 `package.json` 注册为 `dmb` / `decision-moderation-bench`）：
 
 ```bash
-# 百炼正式版 decision-model：全部 825 条文本，并发 4
-node scripts/benchmark.mjs --provider dashscope --model decision-model --concurrency 4
+# 查看全部子命令
+node scripts/cli.mjs --help
 
-# 百炼正式版 decision-model：120 条截图图像评测
-node scripts/benchmark.mjs --provider dashscope --model decision-model --dataset text-image --concurrency 4
+# 1. 单模型跑分（文本 / 截图图像 / UnsafeBench / 本地 NSFW）
+node scripts/cli.mjs bench --provider dashscope --model decision-model --concurrency 4
+node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset text-image --concurrency 4
+node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset unsafebench --limit 50 --concurrency 4
+node scripts/cli.mjs bench --provider bamboonode --model startlux-decision-27b-autothink --concurrency 4
+node scripts/cli.mjs bench --provider jev --model jev-preview --concurrency 4
+node scripts/cli.mjs bench --provider cloudflare --model clef-omni --dataset text-image --concurrency 4
 
-# 百炼正式版 decision-model：50 条 UnsafeBench 真实图像二分类评测
-node scripts/benchmark.mjs --provider dashscope --model decision-model --dataset unsafebench --limit 50 --concurrency 4
+# 2. 按预设矩阵一键全方位测评（自动跳过未配置 Key 的 provider 或未导入的本地集）
+node scripts/cli.mjs suite --dry-run
+node scripts/cli.mjs suite
 
-# 百炼预览版 decision-model-preview（即将下线，仅文本）
-node scripts/benchmark.mjs --provider dashscope --model decision-model-preview --concurrency 4
+# 3. 导出单次或对比报告（CSV / Markdown / HTML；网页端同时支持打印导出 PDF）
+node scripts/cli.mjs export --input results/latest.json --formats csv,md,html --out exports/
+node scripts/cli.mjs export --input results/ --formats md,html,csv --version v2026.12.01 --out exports/
 
-# StartLux（BambooNode）
-node scripts/benchmark.mjs --provider bamboonode --model startlux-decision-27b-autothink --concurrency 4
+# 4. 本地构建多版本 GitHub Pages 纯静态展示台（输出到 dist/）
+node scripts/cli.mjs build-pages --from-results results/ --out dist/
 
-# Jev 官方网关
-node scripts/benchmark.mjs --provider jev --model jev-preview --concurrency 4
-
-# Cloudflare Workers AI clef-omni（文本 / 截图图像）
-node scripts/benchmark.mjs --provider cloudflare --model clef-omni --concurrency 4
-node scripts/benchmark.mjs --provider cloudflare --model clef-omni --dataset text-image --concurrency 4
-
-# 快速冒烟 / 指定输出目录 / 关闭 ensemble
-node scripts/benchmark.mjs --provider dashscope --model decision-model --limit 20 --concurrency 2 --out /tmp/bench
-node scripts/benchmark.mjs --provider dashscope --model decision-model --limit 200 --pure
+# 5. 本地一键按日期版本（vYYYY.MM.DD）发布 GitHub Release 并自动触发 Pages 更新
+node scripts/cli.mjs release --dry-run
+node scripts/cli.mjs release
+# 或先跑一遍全量套件再发布：
+node scripts/cli.mjs release --run-suite
 ```
 
-结果写入 `results/<runId>.json`，同时更新 `results/latest.json`。`--out` 可指定其他目录，避免覆盖主结果。
+- **本地跑分 + 安全发版**：由于 `unsafebench` / `nsfw-image` 涉及本地真实图片，推荐本地用 CLI 跑完后执行 `dmb release`。打包过程会自动裁剪大体积 `raw`、生成脱敏结果包（`benchmark-results-vYYYY.MM.DD.json`、`results-vYYYY.MM.DD.tar.gz`、`report-*.md`、`report-*.html`），**绝不打包或上传 `data/real-images/` 下的任何原图文件**。
+- **自动更新 GitHub Pages**：Release 发布后会自动触发 `.github/workflows/pages.yml`，拉取历代 Release 的测评结果包重建静态展示台并部署到 GitHub Pages，支持切换历史日期版本与拖入本地 JSON 对比。
+- 单次跑分结果写入 `results/<runId>.json` 并更新 `results/latest.json`（可用 `--out` 指定目录）。
 
 ## 🔌 HTTP API
 
@@ -392,7 +401,7 @@ node scripts/benchmark.mjs --provider dashscope --model decision-model --limit 2
 ## ✅ 测试
 
 ```bash
-npm test          # node --test tests/  → 106 个测试
+npm test          # node --test tests/  → 116 个测试
 ```
 
 覆盖：taxonomy/解析、env 配置与回退、mock 跑分端到端、指标计算、HTTP 全部端点、Provider/Model 级联、即将下线模型标记与多模态能力声明、百炼 `decision-model` `data-url` 图片编码与 Cloudflare `clef-omni` `base64` 图片透传、图像样本 dataset 校验/读取与 CSV、`/api/images` 路由与 `IMAGE_UNSUPPORTED` 防护、数据集档案选择/可用性/约束、UnsafeBench 二分类请求体/响应/指标、真实图像导入校验、历史结果摘要/分页/删除、静态资源与路径穿越防护。

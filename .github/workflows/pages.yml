@@ -1,8 +1,6 @@
 name: Deploy GitHub Pages Showcase
 
 on:
-  release:
-    types: [published, edited, deleted]
   push:
     branches: [main]
     paths:

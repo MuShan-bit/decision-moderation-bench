@@ -292,12 +292,18 @@ function main() {
     throw new Error('gh release create 执行失败，请确认已登录 gh auth status');
   }
 
-  console.log('\n[release] Release 已发布！GitHub Actions `pages.yml` 会随 release published 事件自动重建并部署 GitHub Pages。');
+  console.log('\n[release] Release 已发布！正在触发 pages.yml（main 分支）重建并部署 GitHub Pages...');
   if (!opts.draft) {
-    // 尝试显式触发一次兜底（若未启用 pages.yml 或尚未合并则仅打印提示）
-    const wfRes = spawnSync('gh', ['workflow', 'run', 'pages.yml'], { stdio: 'pipe', cwd: ROOT });
+    const wfRes = spawnSync('gh', ['workflow', 'run', 'pages.yml', '--ref', 'main'], {
+      stdio: 'pipe',
+      cwd: ROOT,
+    });
     if (wfRes.status === 0) {
-      console.log('[release] 已同时触发 pages.yml 工作流刷新展示台。');
+      console.log('[release] 已触发 pages.yml 工作流刷新展示台。');
+    } else {
+      console.warn(
+        `[release] 提示：触发 pages.yml 失败，请手动执行：gh workflow run pages.yml --ref main（${wfRes.stderr?.toString('utf8').trim() || ''}）`,
+      );
     }
   }
 }

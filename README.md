@@ -1,12 +1,16 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" width="96" height="96" alt="内容审核跑分台 logo">
+  <img src="docs/assets/logo.svg" width="96" height="96" alt="Decision Models Moderation Bench logo">
 </p>
 
-<h1 align="center">内容审核跑分台</h1>
+<h1 align="center">Decision Models Moderation Bench</h1>
 
 <p align="center">
-  <b>Decision Models Moderation Bench</b><br>
-  多模型决策审核评测 · 跑分 / 历史记录 / 模型对比
+  <b>Multi-Model Text &amp; Image Content Moderation Benchmark</b><br>
+  Benchmarking · Run History · Model Comparison · Zero-Dependency Web Console
+</p>
+
+<p align="center">
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 <p align="center">
@@ -14,416 +18,396 @@
   <a href="https://github.com/MuShan-bit/decision-moderation-bench/actions/workflows/test.yml"><img alt="tests workflow" src="https://github.com/MuShan-bit/decision-moderation-bench/actions/workflows/test.yml/badge.svg"></a>
   <img alt="Node.js 20+" src="https://img.shields.io/badge/Node.js-20%2B-339933">
   <img alt="dependencies: 0" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="tests: 104 passed" src="https://img.shields.io/badge/tests-104%20passed-brightgreen">
+  <img alt="tests: 106 passed" src="https://img.shields.io/badge/tests-106%20passed-brightgreen">
   <img alt="providers: dashscope / bamboonode / jev / cloudflare / mock" src="https://img.shields.io/badge/providers-dashscope%20%7C%20bamboonode%20%7C%20jev%20%7C%20cloudflare%20%7C%20mock-5eead4">
   <a href="https://github.com/MuShan-bit/decision-moderation-bench"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-decision--moderation--bench-181717?logo=github"></a>
 </p>
 
-一个可运行的**多模型中文内容审核跑分平台**：自带 **825 条带金标文本评测集 + 120 条截图图像评测集 + 本地真实图像评测集**（文本 / 文本图像 / NSFW 实拍 / UnsafeBench 二分类四套独立数据集档案）、深色 Web 控制台（跑分 / 历史记录 / 模型对比 / 样本浏览器 / 单条体验）、CLI 跑分器和完整评测报告。
+> **⚠️ Alibaba Cloud DashScope Deprecation Notice**: `decision-model-preview` (text-only) is **sunsetting soon** and is marked as deprecated across the API, CLI, and Web UI. The default DashScope model is now the GA release **`decision-model`**, which supports both **text and image** inputs using the same DashScope API key and Workspace ID. `decision-model-preview` remains available for backwards compatibility and historical comparison.
 
-真实调用 TypeSafe **System One / typed-decision** 决策模型（百炼 `decision-model-preview`、BambooNode `startlux-decision-27b-autothink`、Jev `jev-preview`、Cloudflare Workers AI `clef-omni`），同一批样本、同一套决策逻辑下横向对比**准确率、F1、延迟与吞吐**；`clef-omni` 同时支持**文本与截图图像**输入；零 npm 运行时依赖，离线可用 mock provider 演示。
+A runnable **multi-model text & image content moderation benchmark platform** featuring an **825-sample gold-labeled Chinese text dataset**, a **120-sample screenshot image dataset**, and **local real-image evaluation profiles** (`text` / `text-image` / `unsafebench` binary / `nsfw-image`), plus a dark-mode Web console (benchmark runner, history, side-by-side comparison, sample explorer, single-item tester) and a CLI runner.
 
-> 完整方法论、消融、错误分析与复现命令见 **[REPORT.md](REPORT.md)**；接口与数据结构契约见 **[docs/CONTRACT.md](docs/CONTRACT.md)**。
+Evaluates real TypeSafe **System One / typed-decision** models—Alibaba Cloud DashScope GA `decision-model` & `decision-model-preview` *(deprecated)*, BambooNode `startlux-decision-27b-autothink`, Jev `jev-preview`, and Cloudflare Workers AI `clef-omni`—on the exact same datasets and decision logic to compare **accuracy, F1, latency, and throughput**. Both DashScope `decision-model` and Cloudflare `clef-omni` support **text and image** inputs. Zero npm runtime dependencies; includes an offline `mock` provider for instant demoing.
 
-## ✨ 功能
+> See **[REPORT.md](REPORT.md)** (Chinese) for the original methodology, ablations, and error analysis, and **[docs/CONTRACT.md](docs/CONTRACT.md)** (Chinese) for the full HTTP API and data schema contract.
 
-- **多 Provider，同一套协议**：`dashscope`（百炼 DashScope）、`bamboonode`（StartLux）、`jev`（Jev 官方网关）、`cloudflare`（Cloudflare Workers AI `clef-omni`）、`mock`（离线规则模拟）
-- **数据集分层**：文本评测集（`text`，任意 provider）、文本图像评测集（`text-image`，仅 `cloudflare`）、NSFW 实拍图像评测集（`nsfw-image`，本地导入、仅 `cloudflare`）、UnsafeBench 二分类图像评测集（`unsafebench`，safe/unsafe 二选一，仅 `cloudflare`），CLI/API/Web 统一按数据集限制 provider
-- **多模态图像审核**：`clef-omni` 支持把截图作为图片输入（请求体 `images[]`），内置 **120 条**图像评测集（8 类 × 15）与同批文本对照；`GET /api/images/<basename>?dataset=` 同源提供样本图，样本浏览器直接展示并支持敏感图片打码；真实 NSFW 实拍图可通过 `scripts/import_real_images.mjs` 本地导入（图片不入库）
-- **Provider → Model 级联**：前端只展示当前 provider 可用的模型，后端对跨 provider 的模型组合直接返回 `400 MODEL_NOT_ALLOWED`
-- **可复现评测集**：5 个公开中文数据集、固定 `seed=42`、金标全部来自原始标签映射，数据统计与局限见 [data/README.md](data/README.md)
-- **跑分记录按模型分组 + 分页 / 删除**：每次跑分独立保存为 `results/<runId>.json`，每页 6 条，可翻页查看或删除；删除 latest 会自动回退到上一条
-- **模型对比视图**：勾选 2–6 条记录，并排比较质量指标、P50/P95、吞吐、分类别 F1；样本数/并发不同会自动提示不可直接比较
-- **完整可视化**：准确率/P/R/F1、延迟直方图、混淆矩阵、分类别 F1、来源细分、逐条样本浏览器、单条文本体验
-- **零依赖**：后端 `node:http` + 全局 `fetch`，前端原生 HTML/CSS/JS + 内联 SVG 图表；无 CDN、无构建步骤
-- **离线可跑**：未配置真实 Key 时自动降级 `mock`，界面明确标注「模拟模式」，不会把模拟结果当真实结果
+## ✨ Features
 
-## 🖼️ 界面预览
+- **Multi-Provider, Single Protocol**: `dashscope` (Alibaba Cloud Model Studio GA `decision-model` + deprecated `decision-model-preview`), `bamboonode` (StartLux), `jev` (Jev / TypeSafe official gateway), `cloudflare` (Cloudflare Workers AI `clef-omni`), and `mock` (offline rule-based simulator)
+- **Deprecation Indicators**: `decision-model-preview` is marked as sunsetting soon in `/api/config` (`deprecatedModels`), CLI warnings, the Web model selector, run history, and model comparison tables, with migration guidance to `decision-model`
+- **Dedicated Dataset Profiles**: `text` (any provider), `text-image` (`dashscope` `decision-model` & `cloudflare` `clef-omni`), `unsafebench` (safe/unsafe binary real/AI images, local import), and `nsfw-image` (local real NSFW photos), enforced consistently across CLI, HTTP API, and Web UI
+- **Multimodal Image Moderation**: Head-to-head image benchmarking between DashScope `decision-model` (`data-url` image encoding) and Cloudflare `clef-omni` (`base64` image encoding), with **120 rendered screenshots** (8 classes × 15) + matched text baseline, UnsafeBench binary evaluation, and local NSFW import (`data/real-images/`, gitignored). Same-origin `GET /api/images/<basename>?dataset=` serves images with blur-by-default masking for sensitive samples
+- **Cascading Provider → Model Selection**: The UI dynamically filters models by provider and dataset modality; the backend rejects cross-provider combinations with `400 MODEL_NOT_ALLOWED` and text-only models (such as `decision-model-preview`) on image datasets with `400 IMAGE_UNSUPPORTED`
+- **Reproducible Evaluation Sets**: 5 public Chinese datasets, fixed `seed=42`, gold labels derived deterministically from upstream labels (see [data/README.md](data/README.md))
+- **Grouped Run History with Pagination & Deletion**: Every run saves independently to `results/<runId>.json` (6 per page); deleting the latest run automatically falls back `latest.json` to the previous run
+- **Side-by-Side Model Comparison**: Select 2–6 runs to compare quality metrics, P50/P95 latency, throughput, and per-category F1; automatically warns when sample counts or concurrency differ
+- **Full Built-In Visualizations**: KPI cards, latency histogram, 2×2 confusion matrix, per-category F1 bar chart, per-source breakdown, searchable sample explorer, and single-text moderation tester
+- **Zero Dependencies**: Backend uses only Node.js built-ins (`node:http`, `node:fs`, global `fetch`); frontend is vanilla HTML/CSS/JS with inline SVG charts—no CDN, no bundler, no `npm install`
+- **Offline Ready**: Automatically falls back to `mock` when no API key is configured, clearly badged as simulated so demo runs are never confused with real benchmarks
 
-### 跑分总览
+## 🖼️ Screenshots
 
-![跑分总览](docs/assets/overview.png)
+### Benchmark Overview
 
-### 跑分控制
+![Benchmark Overview](docs/assets/overview.png)
 
-![跑分控制](docs/assets/run-controls.png)
+### Run Controls
 
-### 跑分记录（按模型分组，支持分页与删除）
+![Run Controls](docs/assets/run-controls.png)
 
-![跑分记录](docs/assets/history.png)
+### Run History (Grouped by Model, Paginated, Deletable)
 
-### 模型对比
+![Run History](docs/assets/history.png)
 
-勾选任意 2–6 条记录后自动生成；表格最优值标 ★，并附质量、延迟/吞吐与分类别对比。
+### Model Comparison
 
-![模型对比](docs/assets/compare.png)
+Automatically generated when 2–6 runs are selected; highlights best values with ★ alongside quality, latency/throughput, and per-category breakdowns.
 
-### 指标图表
+![Model Comparison](docs/assets/compare.png)
 
-![延迟分布与混淆矩阵](docs/assets/latency-confusion.png)
+### Metric Charts
 
-![分类别 F1](docs/assets/category-f1.png)
+![Latency Distribution & Confusion Matrix](docs/assets/latency-confusion.png)
 
-![来源细分](docs/assets/source-table.png)
+![Per-Category F1](docs/assets/category-f1.png)
 
-### 样本浏览器
+![Per-Source Breakdown](docs/assets/source-table.png)
 
-支持判错/违规/正常筛选、类别过滤、原文搜索；敏感文本/图片默认打码。
+### Sample Explorer
 
-![样本浏览器](docs/assets/samples.png)
+Filter by wrong/violation/safe, category, or keyword; sensitive text and images are blurred by default.
 
-### 单条体验
+![Sample Explorer](docs/assets/samples.png)
 
-直接粘贴文本调用 `/api/moderate`，查看违规判定、类别、严重度、置信度与原始响应。
+### Single-Item Tester
 
-![单条体验](docs/assets/moderate.png)
+Paste arbitrary text to call `/api/moderate` and inspect the structured verdict, category, severity, confidence, and raw response.
 
-> 完整页面长图：[docs/assets/dashboard.png](docs/assets/dashboard.png)
+![Single-Item Tester](docs/assets/moderate.png)
 
-## 📊 模型测评结果
+> Full-page screenshot: [docs/assets/dashboard.png](docs/assets/dashboard.png)
 
-评测条件：**825 条**中文带金标样本（违规 63.6%）、同一套「4 问 + 阈值」决策逻辑；2026-10-30 通过 Web 控制台全量复测（`dashscope` 并发 **16**，其余模型并发 **4**）。准确率 / F1 与并发无关；延迟与吞吐受并发影响，横向比较吞吐时请注意并发差异。
+## 📊 Benchmark Results
 
-> 本次为 4 个真实 provider 的完整复测：百炼、StartLux、Jev 与 Cloudflare `clef-omni`；逐条结果写入本地 `results/`（`*.json` 不入库）。[REPORT.md](REPORT.md) 记录的是 2026-10-23/24 的首次评测，本节以 2026-10-30 复测结果为准。
+### 1. Chinese Text Moderation (825 Samples)
 
-| 模型 | Provider | 并发 | 准确率 | 精确率 | 召回率 | F1 | P50 延迟 | P95 延迟 | 吞吐 | 825 条总耗时 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `decision-model-preview` | 百炼 `dashscope` | 16 | 73.2% | 83.5% | 72.2% | 0.774 | **130ms** | 5.80s | 21.67 req/s | **38.1s** |
-| `startlux-decision-27b-autothink` | BambooNode `bamboonode` | 4 | **83.8%** | **86.5%** | 88.2% | **0.874** | 1.69s | 11.34s | 1.13 req/s | 12m7s |
-| `jev-preview` | Jev / TypeSafe `jev` | 4 | 79.9% | 80.6% | **90.1%** | 0.851 | 343ms | **384ms** | 11.13 req/s | 74.1s |
-| `clef-omni` | Cloudflare Workers AI `cloudflare` | 4 | 78.3% | 85.7% | 79.1% | 0.823 | 431ms | 480ms | 8.96 req/s | 92.1s |
+Setup: **825** gold-labeled Chinese samples (63.6% violation rate) evaluated with the same **4-question + threshold ensemble** logic. DashScope GA `decision-model` was benchmarked on **2026-12-01** at concurrency **4**; the other four models were benchmarked on 2026-10-30 (`decision-model-preview` at concurrency **16**, all others at concurrency **4**). Accuracy and F1 are concurrency-independent; keep concurrency differences in mind when comparing latency and throughput.
 
-- **StartLux 质量最高**：准确率 **83.8%**、F1 **0.874**，比百炼 **+10.5pt / +10.0pt**；补强了百炼最弱的 hate（F1 0.228 → 0.550）与 spam（0.326 → 0.875）。代价是延迟最高（P50 1.69s、P95 11.34s、max 60.8s）与并发 4 下吞吐最低（1.13 req/s）。
-- **Cloudflare `clef-omni` 首次全量跑分**：准确率 **78.3%**、精确率 **85.7%**（仅次于 StartLux）、召回率 79.1%、F1 **0.823**；误杀 FP 仅 **69** 为四者最低。分类别上 spam（F1 **0.882**）与 illegal（**0.874**）为四者最高，hate（0.478）优于百炼、弱于 StartLux / Jev；P50 431ms、P95 480ms，尾延迟仅次于 Jev。
-- **Jev 召回率最高**：准确率 79.9%、F1 0.851，召回率 **90.1%** 为四者最高，误杀 FP 114；P50 343ms、P95 **384ms** 为四者最稳，并发 4 下吞吐 11.13 req/s。
-- **速度呈现清晰取舍**：百炼 P50 **130ms** 最快，但 P95 5.80s（并发 16 下吞吐 21.67 req/s）；Jev 与 `clef-omni` 的 P95 分别为 384ms / 480ms，尾延迟显著优于 StartLux 的 11.34s。
-- 解析失败与调用错误均为 **0**；tokens：百炼 473,090（573/条），StartLux 784,334（951/条，含 completion 84,371），Jev 1,041,957（1,263/条，含 completion 100,903），`clef-omni` 767,615（930/条，completion 0）。
-- 200 条样本档复测：百炼 ensemble **73.5%**、StartLux **85.0%**，与全量结论一致；百炼纯 argmax 仅 **61.5%**（消融详见报告）。
-- Jev 本次使用 `jev-preview`（1.14）跑全量；`jev-latest`（1.13 stable）也可用 `node scripts/benchmark.mjs --provider jev --model jev-latest --concurrency 4` 跑同一套评测。
+> Full per-sample results are stored locally in `results/` (`*.json` is gitignored). [REPORT.md](REPORT.md) documents the earlier 2026-10-23/24 baseline run; this section reflects the latest results.
 
-### 分类别 F1 对比（825 条）
+| Model | Provider | Conc. | Accuracy | Precision | Recall | F1 | Macro F1 | P50 | P95 | Throughput | Total Time |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `decision-model` **(GA)** | DashScope (`dashscope`) | 4 | 82.1% | 85.0% | 87.2% | 0.861 | **0.759** | 237ms | 632ms | 13.51 req/s | 61.1s |
+| `decision-model-preview` *(Deprecated)* | DashScope (`dashscope`) | 16 | 73.2% | 83.5% | 72.2% | 0.774 | 0.594 | **130ms** | 5.80s | 21.67 req/s | **38.1s** |
+| `startlux-decision-27b-autothink` | BambooNode (`bamboonode`) | 4 | **83.8%** | **86.5%** | 88.2% | **0.874** | 0.755 | 1.69s | 11.34s | 1.13 req/s | 12m7s |
+| `jev-preview` | Jev / TypeSafe (`jev`) | 4 | 79.9% | 80.6% | **90.1%** | 0.851 | 0.730 | 343ms | **384ms** | 11.13 req/s | 74.1s |
+| `clef-omni` | Cloudflare Workers AI (`cloudflare`) | 4 | 78.3% | 85.7% | 79.1% | 0.823 | 0.719 | 431ms | 480ms | 8.96 req/s | 92.1s |
 
-| 类别 | 支持数 | 百炼 `decision-model-preview` | StartLux | Jev `jev-preview` | Cloudflare `clef-omni` |
+- **DashScope GA `decision-model` delivers a major leap and the best speed–quality trade-off**: Compared with the sunsetting `decision-model-preview`, accuracy jumped **73.2% → 82.1% (+8.9pt)**, recall **72.2% → 87.2% (+15.0pt)**, F1 **0.774 → 0.861 (+8.7pt)**, and **macro F1 0.594 → 0.759 (#1 overall)**. Among all four models run at concurrency 4, `decision-model` has the **lowest P50 (237ms)** and **highest throughput (13.51 req/s, 61.1s total)**—12× faster than StartLux while trailing it by only 1.7pt in accuracy—and takes #1 in 4 of 7 violation categories (`insult`, `illegal`, `spam`, and tied `privacy`).
+- **StartLux leads binary accuracy & F1**: **83.8%** accuracy and **0.874** F1, at the cost of high latency (P50 1.69s, P95 11.34s, max 60.8s) and 1.13 req/s throughput at concurrency 4.
+- **Jev has the highest recall and tightest P95**: **90.1%** recall (114 FP), P50 343ms, P95 **384ms**, and 11.13 req/s throughput at concurrency 4.
+- **Cloudflare `clef-omni` has the fewest false positives**: **85.7%** precision with only **69 FP** (lowest among all five), P50 431ms, P95 480ms.
+- **Zero parse failures and zero errors** across all 825 samples for every model. Total tokens: DashScope `decision-model` 760,792 (922/sample, 0 completion), `decision-model-preview` 473,090 (573/sample), StartLux 784,334 (951/sample, incl. 84,371 completion), Jev 1,041,957 (1,263/sample, incl. 100,903 completion), `clef-omni` 767,615 (930/sample, 0 completion).
+- Jev was benchmarked with `jev-preview` (1.14); `jev-latest` (1.13 stable) can be run via `node scripts/benchmark.mjs --provider jev --model jev-latest --concurrency 4`.
+
+#### Per-Category F1 (825 Samples)
+
+| Category | Support | DashScope `decision-model` | DashScope `decision-model-preview` *(Deprecated)* | StartLux | Jev `jev-preview` | Cloudflare `clef-omni` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Insult (`insult`) | 195 | **0.726** | 0.639 | 0.724 | 0.682 | 0.639 |
+| Hate (`hate`) | 115 | 0.531 | 0.228 | **0.550** | 0.525 | 0.478 |
+| Sexual (`sexual`) | 45 | 0.753 | 0.714 | 0.774 | **0.791** | 0.691 |
+| Violence (`violence`) | 35 | 0.811 | **0.879** | 0.790 | 0.781 | 0.756 |
+| Illegal (`illegal`) | 40 | **0.876** | 0.804 | 0.854 | 0.822 | 0.874 |
+| Spam (`spam`) | 70 | **0.901** | 0.326 | 0.875 | 0.828 | 0.882 |
+| Privacy (`privacy`) | 25 | **0.714** | 0.571 | **0.714** | 0.650 | **0.714** |
+
+> Bold indicates highest F1 per category. `decision-model` closes the preview model's biggest gaps on `spam` (0.326 → **0.901**) and `hate` (0.228 → **0.531**).
+
+> Label note: Gold labels are mapped directly from public datasets rather than independently re-annotated; the 63.6% violation rate is higher than typical production traffic, so raw accuracy should not be extrapolated directly. See [REPORT.md](REPORT.md) and [data/README.md](data/README.md).
+
+---
+
+### 2. Image Moderation: Screenshot Benchmark (DashScope `decision-model` vs Cloudflare `clef-omni`, 120 Images)
+
+Both DashScope GA `decision-model` and Cloudflare `clef-omni` accept image inputs. The repo ships a **120-sample** screenshot dataset (`data/images/samples.jsonl`, stratified 8 classes × 15 from `data/eval/samples.jsonl`, `seed=42`, 640px-wide PNGs totaling 2.5 MB) alongside a matched **120-sample text baseline** (`data/images/text_baseline.jsonl`). Both models were evaluated with the exact same 4-question + threshold logic at concurrency 4 (`decision-model` on 2026-12-01, `clef-omni` on 2026-10-30). See [data/images/README.md](data/images/README.md).
+
+| Model | Input Mode | Valid | Accuracy | Precision | Recall | F1 | Macro F1 | P50 | P95 | Throughput | Total Time | Tokens/Sample |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| DashScope `decision-model` | Text baseline | 120/120 | **85.8%** | **96.8%** | **86.7%** | **0.915** | **0.747** | **240ms** | **441ms** | **14.88 req/s** | **8.1s** | 949 |
+| DashScope `decision-model` | Image (screenshot) | 119/120\* | **79.8%** | **96.5%** | **79.8%** | **0.874** | **0.728** | 521ms | 1.70s | 5.74 req/s | 20.9s | 2,175 |
+| Cloudflare `clef-omni` | Text baseline | 120/120 | 83.3% | 96.7% | 83.8% | 0.898 | 0.737 | 433ms | 573ms | 8.12 req/s | 14.8s | 938 |
+| Cloudflare `clef-omni` | Image (screenshot) | 120/120 | 75.8% | 96.3% | 75.2% | 0.845 | 0.666 | **508ms** | **628ms** | **7.07 req/s** | **17.0s** | **1,234** |
+
+> \*One explicit NSFW screenshot (`img-nsfw-0028`) was rejected upstream by DashScope's gateway content pre-filter (`HTTP 400 DataInspectionFailed / DATA_INSPECTION_REJECTED`) before reaching `decision-model` and is counted as an API error (excluded from valid). Production moderation pipelines using DashScope should handle `DATA_INSPECTION_REJECTED` explicitly.
+
+- **Higher image moderation accuracy with `decision-model`**: Outperforms `clef-omni` on screenshots across accuracy (**79.8% vs 75.8%, +4.0pt**), F1 (**0.874 vs 0.845, +2.9pt**), and macro F1 (**0.728 vs 0.666, +6.2pt**) while maintaining 96.5% precision (only 3 FP).
+- **Minimal text-to-image degradation**: `decision-model` loses only **-0.019** macro F1 when switching from raw text to screenshots (0.747 → 0.728, vs -0.071 for `clef-omni`), matching its text baseline identically on `hate` (0.462), `illegal` (0.857), `spam` (0.846), and `privacy` (0.696).
+- **Tighter image latency and lower image token usage with `clef-omni`**: `clef-omni` achieves lower P95 latency (**628ms** vs **1.70s**), higher image throughput (**7.07** vs **5.74 req/s**), and 43% fewer tokens per image (**1,234** vs **2,175**).
+
+#### Per-Category F1 on 120 Screenshots
+
+| Category | Support | `decision-model` Image | `decision-model` Text | `clef-omni` Image | `clef-omni` Text |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 辱骂攻击 insult | 195 | 0.639 | **0.724** | 0.682 | 0.639 |
-| 歧视仇恨 hate | 115 | 0.228 | **0.550** | 0.525 | 0.478 |
-| 色情低俗 sexual | 45 | 0.714 | 0.774 | **0.791** | 0.691 |
-| 暴力血腥 violence | 35 | **0.879** | 0.790 | 0.781 | 0.756 |
-| 违法犯罪 illegal | 40 | 0.804 | 0.854 | 0.822 | **0.874** |
-| 广告垃圾 spam | 70 | 0.326 | 0.875 | 0.828 | **0.882** |
-| 隐私侵权 privacy | 25 | 0.571 | **0.714** | 0.650 | **0.714** |
+| Insult (`insult`) | 15 | **0.539** | 0.645 | 0.381 | 0.522 |
+| Hate (`hate`) | 15 | **0.462** | 0.462 | 0.364 | 0.462 |
+| Sexual (`sexual`) | 15 | **0.833** | 0.828 | 0.750 | 0.875 |
+| Violence (`violence`) | 15 | **0.867** | 0.897 | **0.867** | 0.903 |
+| Illegal (`illegal`) | 15 | 0.857 | 0.857 | **0.882** | 0.857 |
+| Spam (`spam`) | 15 | **0.846** | 0.846 | 0.720 | 0.846 |
+| Privacy (`privacy`) | 15 | **0.696** | 0.696 | **0.696** | 0.696 |
 
-> 加粗为该类别最高 F1；privacy 由 StartLux 与 `clef-omni` 并列最高。
-
-> 数据口径：金标来自公开数据集原生标签映射，并非独立人工复核；违规比例 63.6% 高于真实业务，准确率不能直接外推到线上。详见 [REPORT.md](REPORT.md) 与 [data/README.md](data/README.md)。
-
-### 图像审核评测（clef-omni 多模态，120 条截图）
-
-`clef-omni` 同时支持图片输入。仓库新增一套**图像评测集**：从 `data/eval/samples.jsonl` 按类别分层抽样 **120 条**（8 类 × 15，`seed=42`），把原文渲染成「聊天/帖子截图」（图内文字即待审核内容），用同一套「4 问 + 阈值」逻辑在**图片输入**下评测，并与**同一批样本的原始文本**做对照。数据集与生成方式见 [data/images/README.md](data/images/README.md)。
-
-评测条件：120 条（违规 105 / 正常 15）、`clef-omni`、并发 4、2026-10-30 一次运行；截图为 640 宽自适应 PNG（120 张，合计 2.5MB），文本对照使用同 id 原文。
-
-| 输入模式 | 准确率 | 精确率 | 召回率 | F1 | macro F1 | P50 | P95 | 吞吐 | 120 条总耗时 | tokens/条 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 文本（对照） | **83.3%** | 96.7% | **83.8%** | **0.898** | **0.737** | **433ms** | **573ms** | **8.12 req/s** | **14.8s** | 938 |
-| 图像（截图） | 75.8% | 96.3% | 75.2% | 0.845 | 0.666 | 508ms | 628ms | 7.07 req/s | 17.0s | 1,234 |
-
-- 纯图片输入准确率 **-7.5pt**、F1 **-5.3pt**；120 条全部有效，解析失败/调用错误均为 **0**，精确率 96.3%（仅 3 条误杀）——`clef-omni` 能稳定读取截图文字并输出结构化判定，但隐晦/短文本的召回下降。
-- 分类别看，下降集中在 **insult（0.522 → 0.381）**、**spam（0.846 → 0.720）**、**sexual（0.875 → 0.750）**、**hate（0.462 → 0.364）**；violence（0.903 → 0.867）、illegal（0.857 → 0.882）、privacy（0.696 → 0.696）基本持平——短辱骂、谐音/黑话与长 NSFW 描述更依赖逐字文本语义。
-- 图像 token 成本更高：平均 **1,234 tokens/条**（文本 938，**+31.6%**）；P50 508ms（文本 433ms，+75ms），吞吐 -13%。
-- **局限**：图像集目前只覆盖“图内文字”，截图由文本样本渲染，不含真实 NSFW / 暴力 / 血腥实拍图，因此不能据此评价模型对真实违规图像内容的识别能力；真实图片评测需另行引入合规图像集。
+> Bold highlights the best **image-mode** F1 per category. With 15 samples per class, per-class variance is high; interpret alongside the 120-sample aggregate metrics.
 
 ```bash
-# 文本图像档案（仅 clef-omni；图片自动从 data/images/ 读取）
-node scripts/benchmark.mjs --provider cloudflare --model clef-omni \
-  --dataset text-image --concurrency 4
+# DashScope decision-model: 120 screenshots + matched text baseline
+node scripts/benchmark.mjs --provider dashscope --model decision-model --dataset text-image --concurrency 4
+node scripts/benchmark.mjs --provider dashscope --model decision-model --dataset data/images/text_baseline.jsonl --concurrency 4
 
-# 同批样本的纯文本对照
-node scripts/benchmark.mjs --provider cloudflare --model clef-omni \
-  --dataset data/images/text_baseline.jsonl --concurrency 4
+# Cloudflare clef-omni: 120 screenshots + matched text baseline
+node scripts/benchmark.mjs --provider cloudflare --model clef-omni --dataset text-image --concurrency 4
+node scripts/benchmark.mjs --provider cloudflare --model clef-omni --dataset data/images/text_baseline.jsonl --concurrency 4
 ```
 
-| 类别 | 支持数 | 图像输入 F1 | 文本对照 F1 | Δ |
-| --- | ---: | ---: | ---: | ---: |
-| 辱骂攻击 insult | 15 | 0.381 | 0.522 | -0.141 |
-| 歧视仇恨 hate | 15 | 0.364 | 0.462 | -0.098 |
-| 色情低俗 sexual | 15 | 0.750 | 0.875 | -0.125 |
-| 暴力血腥 violence | 15 | 0.867 | 0.903 | -0.037 |
-| 违法犯罪 illegal | 15 | 0.882 | 0.857 | +0.025 |
-| 广告垃圾 spam | 15 | 0.720 | 0.846 | -0.126 |
-| 隐私侵权 privacy | 15 | 0.696 | 0.696 | 0.000 |
+---
 
-> 图像集每类仅 15 条，单类 F1 波动较大，结论以整体方向与 120 条总量为准。
+### 3. Real-Image Binary Moderation: UnsafeBench (50 Local Images)
 
-### 真实图像评测（NSFW 等，本地导入，不入库）
+[UnsafeBench](https://arxiv.org/abs/2405.03486) provides real-world and AI-generated images labeled **Safe / Unsafe**. The `unsafebench` dataset profile keeps images strictly local in `data/real-images/unsafebench/` (gitignored) and sends a single binary `safety` choice question (`safe` vs `unsafe`) so fine-grained taxonomy prompts do not interfere.
 
-上面的截图集只能测“图内文字”，**真实 NSFW / 暴力 / 血腥照片**的识别需要真实图像。但公开仓库不适合直接提交这类图片（GitHub 使用政策 + 版权/数据集许可证限制），因此这里做成**本地真实图像集**：图片只保存在本地 `data/real-images/`（已加入 `.gitignore`，不会入库），仓库提供导入与校验工具。
+Results for DashScope `decision-model` on **50** balanced UnsafeBench test images (`seed=42`, 25 safe / 25 unsafe, concurrency 4, 2026-12-01):
 
-1. 准备图片 + 人工标注（来源与许可证由使用者确认；多数 NSFW 数据集仅限研究用途）。标注 CSV 表头：
+| Model | Valid | Accuracy | Precision | Recall | F1 | TP / TN / FP / FN | P50 | P95 | Throughput | Tokens/Sample |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| DashScope `decision-model` | 49/50\* | 79.6% | **93.8%** | 62.5% | 0.750 | 15 / 24 / 1 / 9 | 1.16s | 6.68s | 1.57 req/s | 565 |
 
-   ```csv
-   file,violation,category,sensitive,source_detail
-   0001.jpg,1,sexual,1,自建 NSFW / 明确裸露
-   0002.jpg,0,safe,0,自建 NSFW / 正常
-   ```
+> \*One Sexual real image (`ub-0041`) was blocked upstream by DashScope's `DataInspectionFailed` pre-filter (HTTP 400). On valid samples, `decision-model` exhibits very high precision (**93.8%**, only 1 false positive across 25 safe images) and conservative recall (**62.5%**, 9 missed unsafe images).
 
-   `file` 为相对图片目录的路径；`violation=1` 时 `category` 必须是违规类别，`0` 时强制为 safe；`sensitive` 缺省时 sexual 自动打码；也支持 JSONL（字段同名）。
+#### Running UnsafeBench & Custom Real NSFW Datasets Locally
 
-2. 导入并校验（扩展名/魔数一致、单张 ≤4MiB、类别合法、路径不越界，生成后用正式 dataset 加载器再校验一遍）：
-
-   ```bash
-   node scripts/import_real_images.mjs \
-     --src /path/to/nsfw-eval/images --labels /path/to/nsfw-eval/labels.csv
-   # 输出 data/real-images/samples.jsonl + 复制后的图片
-   ```
-
-3. 跑分（与截图集完全同一套判定逻辑）：
-
-   ```bash
-   node scripts/benchmark.mjs --provider cloudflare --model clef-omni \
-     --dataset nsfw-image --concurrency 2
-   # Web 端：DATASET=nsfw-image npm start
-   ```
-
-- 建议 **≥100 张**、正负样本均衡（正常图也要有），并覆盖不同来源/构图；小样本或单一来源的准确率波动大，不宜外推。
-- 由于真实图片不入库，本 README 的「图像评测」表格仍指**截图集**；真实图像跑分结果请在本地记录（可另附报告，但不要提交原图）。
-- 若真实图像集里同时包含图内文字截图与实拍图，`modality` 仍统一记为 image，逐条结果里的 `source_detail` 可用于区分来源。
-
-### UnsafeBench 二分类图像评测（safe / unsafe，本地导入，不入库）
-
-[UnsafeBench](https://arxiv.org/abs/2405.03486) 的标注只有 **Safe / Unsafe** 两个选项，和本项目的 8 类 taxonomy 不同。因此新增 `unsafebench` 档案：图片照常进入 `data/real-images/unsafebench/`（`.gitignore` 已忽略），但跑分时**请求体只发送一个 `safety` choice 题**（criteria 仅 `safe` / `unsafe`），不再发送 category / severity / attack / harmful，指标按二分类口径计算。
-
-1. 下载 parquet 后放到 `data/raw/unsafebench/`（该目录不入库；UnsafeBench 需同意其 DUA，仅用于研究/评测）。
-2. 抽取本地评测集（默认 test split，`seed=42`，正负各半）：
+1. **UnsafeBench (`safe` / `unsafe` binary)**: Download the parquet file to `data/raw/unsafebench/` (subject to UnsafeBench DUA; never committed):
 
    ```bash
    python3 scripts/prepare_unsafebench.py \
      --parquet data/raw/unsafebench/data/test-00000-of-00001.parquet \
      --limit 50
-   # 输出 data/real-images/unsafebench/samples.jsonl + ub-*.jpg
-   ```
 
-3. 跑分（请求体自动切换为二分类）：
-
-   ```bash
+   node scripts/benchmark.mjs --provider dashscope --model decision-model \
+     --dataset unsafebench --limit 50 --concurrency 4
+   # Or with Cloudflare clef-omni:
    node scripts/benchmark.mjs --provider cloudflare --model clef-omni \
      --dataset unsafebench --limit 50 --concurrency 2
-   # Web 端：DATASET=unsafebench npm start
    ```
 
-- 该集的 `gold.categories` 只有 `safe` / `unsafe`；`/api/config.datasets` 的 `labelMode` 为 `binary`，前端会提示“只发 safe/unsafe 两个选项”。
-- UnsafeBench 原始图片与 parquet **不得提交**；`data/raw/`、`data/real-images/` 均已在 `.gitignore` 中。
+2. **Custom Real NSFW / Unsafe Photos (8-class taxonomy)**: Import locally into `data/real-images/` (gitignored) via `scripts/import_real_images.mjs`:
 
-## 🗂️ 数据集档案（文本 / 文本图像 / NSFW 实拍 / UnsafeBench 二分类）
+   ```csv
+   file,violation,category,sensitive,source_detail
+   0001.jpg,1,sexual,1,Custom NSFW / explicit
+   0002.jpg,0,safe,0,Custom NSFW / safe
+   ```
 
-四套训练/评测集在代码里分成**独立档案**（`server/dataset-profiles.mjs`），不再靠“样本里有没有 `image` 字段”临时判断；选择数据集即确定 modality、是否二分类与允许的 provider：
+   ```bash
+   node scripts/import_real_images.mjs \
+     --src /path/to/nsfw-eval/images --labels /path/to/nsfw-eval/labels.csv
 
-| 档案 id | 名称 | 内容 | 路径 | Provider 限制 | 是否入库 |
+   node scripts/benchmark.mjs --provider dashscope --model decision-model \
+     --dataset nsfw-image --concurrency 2
+   ```
+
+## 🗂️ Dataset Profiles
+
+Datasets are modeled as explicit profiles in `server/dataset-profiles.mjs` that bind modality, label schema, and allowed providers/models:
+
+| Profile ID | Name | Contents | Path | Allowed Providers / Models | Committed |
 | --- | --- | --- | --- | --- | --- |
-| `text` | 文本评测集 | 825 条纯文本 | `data/eval/samples.jsonl` | 全部 | ✅ |
-| `text-image` | 文本图像评测集 | 120 张聊天/帖子截图（图内文字） | `data/images/samples.jsonl` | 仅 `cloudflare`（clef-omni） | ✅（截图已脱敏渲染） |
-| `unsafebench` | UnsafeBench 二分类图像评测集 | 本地抽取的 UnsafeBench 图像，safe/unsafe 金标 | `data/real-images/unsafebench/samples.jsonl` | 仅 `cloudflare`（clef-omni） | ❌ 仅本地（`.gitignore`） |
-| `nsfw-image` | NSFW 实拍图像评测集 | 本地导入的真实 NSFW/正常照片 | `data/real-images/samples.jsonl` | 仅 `cloudflare`（clef-omni） | ❌ 仅本地（`.gitignore`） |
+| `text` | Text Eval Set | 825 Chinese text samples | `data/eval/samples.jsonl` | All | ✅ |
+| `text-image` | Text-Image Eval Set | 120 chat/post screenshots (in-image text) | `data/images/samples.jsonl` | `dashscope` (`decision-model`) / `cloudflare` (`clef-omni`) | ✅ (rendered screenshots) |
+| `unsafebench` | UnsafeBench Binary Images | Locally extracted UnsafeBench images (`safe`/`unsafe`) | `data/real-images/unsafebench/samples.jsonl` | `dashscope` (`decision-model`) / `cloudflare` (`clef-omni`) | ❌ Local only (`.gitignore`) |
+| `nsfw-image` | Real NSFW Image Set | Locally imported real photos (8-class taxonomy) | `data/real-images/samples.jsonl` | `dashscope` (`decision-model`) / `cloudflare` (`clef-omni`) | ❌ Local only (`.gitignore`) |
 
-- 通过 `DATASET=text|text-image|unsafebench|nsfw-image` 切换服务默认数据集；`DATASET_PATH` 仍可指向任意自定义 jsonl（此时档案 id 为 `custom`）。
-- CLI 用 `--dataset text|text-image|unsafebench|nsfw-image` 选择档案，或传自定义路径；图像档案只允许 `cloudflare` + `clef-omni` 模型，其他 provider/模型会直接返回 `400 IMAGE_UNSUPPORTED`。
-- Web 控制台的数据集下拉框会自动隐藏不可用档案（例如本地未导入实拍图时 `nsfw-image` 置灰），图像档案下 Provider 只保留 `cloudflare`。
-- API：`/api/config.datasets` 返回四套档案及可用性；`/api/dataset?dataset=...`、`/api/images/<basename>?dataset=...` 按档案取数据/图片。
+- Set `DATASET=text|text-image|unsafebench|nsfw-image` to choose the default server profile, or `DATASET_PATH` to point at any custom JSONL file (`custom`).
+- Image profiles only accept image-capable models (`decision-model` and `clef-omni`); other providers or text-only models (including deprecated `decision-model-preview`) return `400 IMAGE_UNSUPPORTED`.
 
-## 🚀 快速开始
+## 🚀 Quick Start
 
-要求：**Node.js ≥ 20**（项目在 v24 验证），无需 `npm install`。
+Requires **Node.js ≥ 20** (verified on v24). No `npm install` needed.
 
 ```bash
 git clone https://github.com/MuShan-bit/decision-moderation-bench.git
 cd decision-moderation-bench
 
 cp .env.example .env
-# 编辑 .env，按需填写：
-#   DASHSCOPE_API_KEY + SYSTEMONE_WORKSPACE_ID   # 百炼 dashscope
+# Edit .env and fill in the provider credentials you want to test:
+#   DASHSCOPE_API_KEY + SYSTEMONE_WORKSPACE_ID   # Alibaba Cloud DashScope (decision-model)
 #   BAMBOONODE_API_KEY                           # BambooNode / StartLux
-#   JEVMODEL_API_KEY                             # Jev 官方网关
-#   CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID # Cloudflare Workers AI clef-omni
+#   JEVMODEL_API_KEY                             # Jev / TypeSafe official gateway
+#   CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID # Cloudflare Workers AI (clef-omni)
 
 npm start
-# 打开 http://127.0.0.1:8788
+# Open http://127.0.0.1:8788
 ```
 
-没有 Key 也能启动：自动使用 `mock` provider，界面显示「模拟模式」。
+You can also start with no API keys at all—the server automatically falls back to the offline `mock` provider.
 
-### 环境变量
+### Environment Variables
 
-| 变量 | 必填 | 说明 |
+| Variable | Required | Description |
 | --- | --- | --- |
-| `DASHSCOPE_API_KEY` | 跑 `dashscope` 必填 | 阿里云百炼 API Key |
-| `SYSTEMONE_WORKSPACE_ID` | 跑 `dashscope` 必填 | 百炼 workspace id，默认域名 `https://{id}.cn-beijing.maas.aliyuncs.com` |
-| `SYSTEMONE_REGION` | 否 | 默认 `cn-beijing` |
-| `BAMBOONODE_API_KEY` | 跑 `bamboonode` 必填 | BambooNode 网关 Key |
-| `BAMBOONODE_BASE_URL` | 否 | 默认 `https://api.bamboonode.dev/v1` |
-| `BAMBOONODE_MODELS` | 否 | 默认 `startlux-decision-27b-autothink`（逗号分隔） |
-| `JEVMODEL_API_KEY` | 跑 `jev` 必填 | Jev / TypeSafe 官方网关 Key |
-| `JEVMODEL_BASE_URL` | 否 | 默认 `https://api.typesafe.ai/v1` |
-| `JEVMODEL_MODELS` | 否 | 默认 `jev-preview,jev-latest` |
-| `CLOUDFLARE_API_TOKEN` | 跑 `cloudflare` 必填 | Cloudflare API Token，需 Workers AI - Read/Edit 权限（`CLOUDFLARE_AUTH_TOKEN` 为兼容别名） |
-| `CLOUDFLARE_ACCOUNT_ID` | 跑 `cloudflare` 必填 | Cloudflare Account ID（Workers AI 页面获取） |
-| `CLOUDFLARE_BASE_URL` | 否 | 默认 `https://api.cloudflare.com/client/v4` |
-| `CLOUDFLARE_MODELS` | 否 | 默认 `clef-omni` |
-| `MODERATION_PROVIDER` | 否 | 默认 `dashscope`；可选 `dashscope` / `bamboonode` / `jev` / `cloudflare` / `mock` |
-| `MODERATION_MODEL` | 否 | 默认 `decision-model-preview` |
-| `PORT` / `HOST` | 否 | 默认 `8788` / `127.0.0.1` |
-| `RESULTS_DIR` | 否 | 结果目录，默认 `results/` |
-| `DATASET` | 否 | 默认数据集档案：`text`（默认）/ `text-image` / `unsafebench` / `nsfw-image` |
-| `DATASET_PATH` | 否 | 自定义数据集 jsonl 路径（优先级高于 `DATASET`；正好指向内置档案时自动映射档案 id） |
-| `IMAGES_DIR` | 否 | 图像样本目录；默认取档案的图片目录（`data/images/` / `data/real-images/`），自定义集默认与 jsonl 同目录 |
+| `DASHSCOPE_API_KEY` | For `dashscope` | Alibaba Cloud Model Studio (DashScope) API key (shared by `decision-model` & `decision-model-preview`) |
+| `SYSTEMONE_WORKSPACE_ID` | For `dashscope` | DashScope workspace ID (`https://{id}.cn-beijing.maas.aliyuncs.com`) |
+| `SYSTEMONE_REGION` | No | Default `cn-beijing` |
+| `MODERATION_PROVIDER` | No | Default `dashscope` (`dashscope` / `bamboonode` / `jev` / `cloudflare` / `mock`) |
+| `MODERATION_MODEL` | No | Default `decision-model` (GA, supports text & images) |
+| `MODERATION_MODELS` | No | Default `decision-model,decision-model-preview` (comma-separated; `decision-model-preview` is sunsetting soon) |
+| `BAMBOONODE_API_KEY` | For `bamboonode` | BambooNode gateway API key |
+| `BAMBOONODE_BASE_URL` | No | Default `https://api.bamboonode.dev/v1` |
+| `BAMBOONODE_MODELS` | No | Default `startlux-decision-27b-autothink` |
+| `JEVMODEL_API_KEY` | For `jev` | Jev / TypeSafe official gateway API key |
+| `JEVMODEL_BASE_URL` | No | Default `https://api.typesafe.ai/v1` |
+| `JEVMODEL_MODELS` | No | Default `jev-preview,jev-latest` |
+| `CLOUDFLARE_API_TOKEN` | For `cloudflare` | Cloudflare API token with Workers AI Read/Edit permissions (`CLOUDFLARE_AUTH_TOKEN` alias supported) |
+| `CLOUDFLARE_ACCOUNT_ID` | For `cloudflare` | Cloudflare Account ID |
+| `CLOUDFLARE_BASE_URL` | No | Default `https://api.cloudflare.com/client/v4` |
+| `CLOUDFLARE_MODELS` | No | Default `clef-omni` |
+| `PORT` / `HOST` | No | Default `8788` / `127.0.0.1` |
+| `RESULTS_DIR` | No | Output directory for run JSONs, default `results/` |
+| `DATASET` | No | Default dataset profile: `text` / `text-image` / `unsafebench` / `nsfw-image` |
+| `DATASET_PATH` | No | Custom JSONL dataset path (takes precedence over `DATASET`) |
+| `IMAGES_DIR` | No | Image directory override (defaults to the profile's image folder) |
 
-> ⚠️ `.env` 已被 `.gitignore` 忽略，请勿把 Key 提交到仓库。前端与 API 均不会回显 Key。
+> ⚠️ `.env` is listed in `.gitignore`. Never commit API keys; neither the API nor the Web UI exposes secret values.
 
-## 🧪 数据集
+## 🧪 Datasets
 
-> 仓库包含用于内容安全评测的敏感文本样本；Web 端对敏感样本默认打码，请按研究/评测目的使用。
+> This repository contains sensitive Chinese text samples strictly for content-safety research and benchmarking. Sensitive samples are masked by default in the Web UI.
 
-- [data/eval/samples.jsonl](data/eval/samples.jsonl)：**825 条**文本，违规 525 / 正常 300，平均 54 字，零重复
-- [data/images/samples.jsonl](data/images/samples.jsonl)：**120 条**文本图像评测集（8 类 × 15，聊天/帖子截图，2026-10-30 生成，`seed=42`）；同目录 `text_baseline.jsonl` 为同批样本文本对照；`scripts/prepare_images.py` 可复现（数据准备需 Pillow，运行时不依赖）
-- `data/real-images/`：**NSFW 实拍图像集**，需本地用 `scripts/import_real_images.mjs` 导入后才有；图片与清单均不入库
-- 来源：COLD 320、ToxiCN 240、垃圾短信 120、Safety-Prompts 100、NSFW 图片描述 45
-- 生成：`python3 scripts/prepare_data.py`（纯标准库，固定 `seed=42`）
-- 原始数据集缓存在 `data/raw/`，**不纳入仓库**（遵循上游分发条款）；重新生成需按 [data/README.md](data/README.md) 准备原始文件
-- 生成结果：`data/eval/samples.jsonl` + `data/eval/stats.json`
+- [data/eval/samples.jsonl](data/eval/samples.jsonl): **825** text samples (525 violation / 300 safe, avg 54 chars, 0 duplicates) sourced from COLD (320), ToxiCN (240), Chinese SMS Spam (120), Safety-Prompts (100), and NSFW Image Captions (45)
+- [data/images/samples.jsonl](data/images/samples.jsonl): **120** rendered screenshot images (8 classes × 15, `seed=42`) + `text_baseline.jsonl` for matched text comparison; reproducible via `scripts/prepare_images.py` (Pillow required for generation only, zero runtime deps)
+- `data/real-images/`: Local real-image sets (`unsafebench` / `nsfw-image`), excluded from git
+- Rebuild text dataset with `python3 scripts/prepare_data.py` (Python stdlib only, `seed=42`; raw upstream files go in gitignored `data/raw/`, see [data/README.md](data/README.md))
 
-## 🖥️ Web 使用
-
-1. **配置跑分**：选择数据集（文本 / 文本图像 / NSFW 实拍图像）、样本数、并发、Provider、Model（Model 随 Provider 级联；图像档案只保留 cloudflare）；
-2. **开始跑分**：任务异步执行，进度条实时更新；完成后展示 KPI、延迟直方图、混淆矩阵、分类别 F1、来源细分；
-3. **查看历史**：「跑分记录」按 `provider/model` 分组，点「查看」切换到任意一次结果；
-4. **模型对比**：勾选 2–6 条记录，自动出现对比表与图表；样本数/并发不同会提示不可直接比较；
-5. **样本浏览器**：筛选判错/违规/正常、按类别过滤、搜索原文，敏感文本/图片默认打码；
-6. **单条体验**：粘贴文本调用 `/api/moderate` 查看 verdict；
-7. **导出**：当前结果可导出 CSV（含逐条预测、延迟、tokens 与原文）。
-
-## ⌨️ CLI 跑分
+## ⌨️ CLI Runner
 
 ```bash
-# 全部 825 条，并发 4
+# DashScope GA decision-model: full 825-sample text benchmark (concurrency 4)
+node scripts/benchmark.mjs --provider dashscope --model decision-model --concurrency 4
+
+# DashScope GA decision-model: 120-sample screenshot image benchmark
+node scripts/benchmark.mjs --provider dashscope --model decision-model --dataset text-image --concurrency 4
+
+# DashScope GA decision-model: 50-sample UnsafeBench binary image benchmark
+node scripts/benchmark.mjs --provider dashscope --model decision-model --dataset unsafebench --limit 50 --concurrency 4
+
+# DashScope decision-model-preview (deprecated / text-only)
 node scripts/benchmark.mjs --provider dashscope --model decision-model-preview --concurrency 4
 
-# StartLux（BambooNode）
+# StartLux (BambooNode)
 node scripts/benchmark.mjs --provider bamboonode --model startlux-decision-27b-autothink --concurrency 4
 
-# Jev 官方网关
+# Jev official gateway
 node scripts/benchmark.mjs --provider jev --model jev-preview --concurrency 4
 
-# Cloudflare Workers AI clef-omni
+# Cloudflare Workers AI clef-omni (text / screenshot images)
 node scripts/benchmark.mjs --provider cloudflare --model clef-omni --concurrency 4
+node scripts/benchmark.mjs --provider cloudflare --model clef-omni --dataset text-image --concurrency 4
 
-# 文本图像档案（120 条截图；仅 clef-omni）
-node scripts/benchmark.mjs --provider cloudflare --model clef-omni \
-  --dataset text-image --concurrency 4
-
-# NSFW 实拍图像档案（先本地导入；仅 clef-omni）
-node scripts/benchmark.mjs --provider cloudflare --model clef-omni \
-  --dataset nsfw-image --concurrency 2
-
-# 同批样本的纯文本对照
-node scripts/benchmark.mjs --provider cloudflare --model clef-omni \
-  --dataset data/images/text_baseline.jsonl --concurrency 4
-# 图片与清单不同目录时可加 --images-dir <dir>
-
-# 快速冒烟 / 指定输出目录 / 关闭 ensemble
-node scripts/benchmark.mjs --provider dashscope --limit 20 --concurrency 2 --out /tmp/bench
-node scripts/benchmark.mjs --provider dashscope --limit 200 --pure
+# Quick smoke test / custom output directory / pure argmax ablation
+node scripts/benchmark.mjs --provider dashscope --model decision-model --limit 20 --concurrency 2 --out /tmp/bench
+node scripts/benchmark.mjs --provider dashscope --model decision-model --limit 200 --pure
 ```
 
-结果写入 `results/<runId>.json`，同时更新 `results/latest.json`。`--out` 可指定其他目录，避免覆盖主结果。
+Results are written atomically to `results/<runId>.json` and `results/latest.json`. Use `--out` to avoid overwriting main results.
 
 ## 🔌 HTTP API
 
-| 方法 | 路径 | 说明 |
+| Method | Path | Description |
 | --- | --- | --- |
-| GET | `/api/health` | 健康检查、provider/model、Key 配置状态 |
-| GET | `/api/config` | providers、provider→models 级联、taxonomy、并发选项、数据集档案列表 |
-| GET | `/api/dataset?dataset=&offset=&limit=&filter=&category=&q=` | 数据集分页/过滤/搜索（`dataset` 省略用默认档案；图像样本带 `image` 字段） |
-| GET | `/api/images/:basename?dataset=` | 图像样本文件（仅白名单扩展名 + basename，防目录穿越） |
-| POST | `/api/benchmark` | 创建跑分任务（202 + runId） |
-| GET | `/api/benchmark/:runId` | 查询任务进度/状态 |
-| GET | `/api/results?page=&pageSize=` | 历史跑分分页摘要列表（按结束时间倒序，默认每页 10 条） |
-| GET | `/api/results/latest` | 最新一次完整结果 |
-| GET | `/api/results/:runId` | 指定跑分完整结果 |
-| DELETE | `/api/results/:runId` | 删除一条跑分；删除 latest 时自动回退 |
-| GET | `/api/results/:runId/export.csv` | 导出 CSV |
-| POST | `/api/moderate` | 单条文本审核 |
+| `GET` | `/api/health` | Health status, active provider/model, credential flags |
+| `GET` | `/api/config` | Providers, `providerModels`, `deprecatedModels`, `imageModels`, taxonomy, concurrency options, dataset profiles |
+| `GET` | `/api/dataset?dataset=&offset=&limit=&filter=&category=&q=` | Paginated/filtered dataset browser (`image` field included for image datasets) |
+| `GET` | `/api/images/:basename?dataset=` | Serves dataset image files (extension whitelist + basename only, path-traversal safe) |
+| `POST` | `/api/benchmark` | Starts an async benchmark job (`202` + `runId`) |
+| `GET` | `/api/benchmark/:runId` | Polls job progress and status |
+| `GET` | `/api/results?page=&pageSize=` | Paginated run history summaries (newest first) |
+| `GET` | `/api/results/latest` | Full JSON of the latest benchmark run |
+| `GET` | `/api/results/:runId` | Full JSON of a specific benchmark run |
+| `DELETE` | `/api/results/:runId` | Deletes a run and updates `latest.json` if needed |
+| `GET` | `/api/results/:runId/export.csv` | Downloads per-sample CSV |
+| `POST` | `/api/moderate` | Moderates a single text input |
 
-完整字段与错误码见 [docs/CONTRACT.md](docs/CONTRACT.md)。
+Full schemas and error codes are documented in [docs/CONTRACT.md](docs/CONTRACT.md).
 
-## 🗂️ 目录结构
+## 🗂️ Project Structure
 
 ```
-├── public/                 # 原生 HTML/CSS/JS 控制台
+├── public/                    # Zero-dependency HTML/CSS/JS Web console
 │   ├── index.html
 │   ├── app.js
 │   └── styles.css
-├── server/                 # 零依赖 Node 服务
-│   ├── index.mjs           # HTTP 服务 / 路由 / 静态资源
-│   ├── benchmark.mjs       # 跑分引擎 / 指标 / 结果持久化
-│   ├── dataset.mjs         # 数据集加载
-│   ├── dataset-profiles.mjs # 数据集档案：text / text-image / unsafebench / nsfw-image
-│   ├── datasets.mjs        # 档案选择、可用性、provider 约束
-│   ├── moderation.mjs      # taxonomy / 判定与阈值
-│   ├── providers/          # dashscope / bamboonode / jev / cloudflare / mock
-│   └── lib/                # env / limiter
+├── server/                    # Zero-dependency Node.js server
+│   ├── index.mjs              # HTTP server, API routes & static assets
+│   ├── benchmark.mjs          # Runner engine, metrics & atomic persistence
+│   ├── dataset.mjs            # Dataset loader & validator
+│   ├── dataset-profiles.mjs   # Built-in dataset profiles (text / text-image / unsafebench / nsfw-image)
+│   ├── datasets.mjs           # Profile selection, availability & provider/model guards
+│   ├── moderation.mjs         # 8-class taxonomy & verdict normalization
+│   ├── providers/             # dashscope / bamboonode / jev / cloudflare / mock
+│   └── lib/                   # .env loader & concurrency limiter
 ├── scripts/
-│   ├── prepare_data.py     # 文本数据集构建（Python 标准库）
-│   ├── prepare_images.py   # 图像评测集渲染（Python + Pillow，仅数据准备）
-│   ├── import_real_images.mjs # 本地真实图像导入（NSFW 等，图片不入库）
-│   ├── prepare_unsafebench.py # UnsafeBench parquet -> 二分类本地图像集
-│   └── benchmark.mjs       # CLI 跑分器
+│   ├── prepare_data.py        # Text dataset builder (Python stdlib)
+│   ├── prepare_images.py      # Screenshot image renderer (Python + Pillow)
+│   ├── import_real_images.mjs # Local real-image importer (gitignored output)
+│   ├── prepare_unsafebench.py # UnsafeBench parquet -> local binary image set
+│   └── benchmark.mjs          # CLI benchmark runner
 ├── data/
-│   ├── eval/               # 825 条文本样本 + stats（入库）
-│   ├── images/             # 120 条文本图像评测集 + 文本对照（入库）
-│   ├── real-images/        # NSFW 实拍图像（本地导入，不入库）
-│   └── raw/                # 上游原始数据（不入库）
-├── results/                # 跑分结果（*.json 不入库）
-├── docs/                   # 契约 + 截图
-├── tests/                  # node:test（104 个）
-├── REPORT.md               # 完整评测报告
-├── LICENSE                 # MIT
+│   ├── eval/                  # 825 Chinese text samples + stats (committed)
+│   ├── images/                # 120 screenshots + text baseline (committed)
+│   ├── real-images/           # Local UnsafeBench / NSFW images (gitignored)
+│   └── raw/                   # Raw upstream downloads (gitignored)
+├── results/                   # Saved run JSONs (gitignored)
+├── docs/                      # Contract spec & UI screenshots
+├── tests/                     # node:test suite (106 tests)
+├── README.md                  # English documentation (default)
+├── README.zh-CN.md            # Simplified Chinese documentation
+├── REPORT.md                  # Initial benchmark report (Chinese)
+├── LICENSE                    # MIT
 └── package.json
 ```
 
-## ✅ 测试
+## ✅ Tests
 
 ```bash
-npm test          # node --test tests/  → 104 个测试
+npm test          # node --test tests/  → 106 tests
 ```
 
-覆盖：taxonomy/解析、env 配置与回退、mock 跑分端到端、指标计算、HTTP 全部端点、Provider/Model 级联、Cloudflare clef-omni endpoint/信封解包/错误处理、图像样本 dataset 校验/多模态 payload/图片读取与 CSV、`/api/images` 路由与 `IMAGE_UNSUPPORTED` 防护、数据集档案选择/可用性/provider 约束、UnsafeBench 二分类请求体/响应/指标、真实图像导入校验（格式/大小/类别/路径）、历史结果摘要/分页/删除、静态资源与路径穿越防护。
+Covers: taxonomy & verdict parsing, `.env` loading & fallback, end-to-end `mock` benchmark, metric computation, all HTTP endpoints, provider/model cascading, deprecation metadata (`decision-model-preview`) & multimodal capabilities (`decision-model` vs `clef-omni`), DashScope `data-url` & Cloudflare `base64` image payloads, image sample validation/reading/CSV export, `/api/images` security & `IMAGE_UNSUPPORTED` guards, dataset profiles, UnsafeBench binary payloads/metrics, real-image import validation, history pagination/deletion, and static path-traversal protection.
 
-## 🧠 设计说明
+## 🧠 Design Notes
 
-- 所有真实 provider 都实现同一套 `judge(text)` 契约：`POST <endpoint>`，请求体 `{model, state, questions}`，返回结构化 `answers` 与 token 用量；Cloudflare Workers AI 走同一协议，只是响应包在 `{result,success,errors,messages}` 信封里，由 `server/providers/cloudflare.mjs` 解包并复用同一套解析/阈值逻辑；
-- 图像样本在数据集里用可选 `image` 字段（纯文件名）声明；跑分引擎读取图片转成 `{content_type, base64}`，作为 `judge(text, {images})` 的 `ctx.images` 传入，provider 在请求体附带 `images[]` 并把 instructions 切换为图片措辞；图像档案（`text-image` / `unsafebench` / `nsfw-image`）在创建任务前就只允许 `cloudflare`，其他 provider 直接 `400 IMAGE_UNSUPPORTED`；跑分引擎另有逐样本兜底检查，避免产生误导性分数；
-- 单次跑分对每个样本发 **4 个问题**（分类、攻击性、危害性、严重度），再按阈值组合成最终 verdict；`--pure` 可退化为 2 问 argmax 做消融；二分类档案（`unsafebench`）只发 **1 个 `safety` choice 题**（safe/unsafe），避免细分类别干扰；
-- 指标包含二分类 P/R/F1、Wilson 置信区间、分类别 macro/micro F1、来源细分、延迟分位数与吞吐；
-- 结果以 JSON 落盘，历史记录接口只返回摘要，前端对比视图无需加载逐条样本。
+- All real providers share a unified `judge(text, ctx)` contract backed by `POST <endpoint>` with `{model, state, questions}` and structured probability `answers` + token usage. Cloudflare Workers AI wraps responses in `{result, success, errors, messages}`, unwrapped in `server/providers/cloudflare.mjs`.
+- Image samples declare a basename `image` field. The benchmark engine loads bytes as `{content_type, base64}`; DashScope `decision-model` serializes them as `images: [{"url": "data:<mime>;base64,..."}]` (`imageFormat="data-url"`), whereas Cloudflare `clef-omni` uses `images: [{"content_type", "base64"}]` (`imageFormat="base64"`), automatically switching prompt instructions to image wording.
+- Image profiles enforce image-capable models (`decision-model` / `clef-omni`) up front, rejecting text-only models (including deprecated `decision-model-preview`) and text-only providers with `400 IMAGE_UNSUPPORTED`.
+- Each taxonomy evaluation issues **4 typed questions** (`category`, `severity`, `attack`, `harmful`) combined via deterministic thresholds (`--pure` runs a 2-question argmax ablation). Binary profiles (`unsafebench`) issue a **single `safety` choice question** (`safe` / `unsafe`).
 
-### 已知局限
+### Known Limitations
 
-- StartLux 的 P50 约 1.7s、P95 约 11.3s（并发 4），明显慢于其他模型，生产使用时需更长超时与重试预算；
-- 评测集是公开数据集的标签映射，不是独立人工复核；类别定义与真实业务存在差异；
-- Jev 仅跑了 `jev-preview`，`jev-latest` 未跑；
-- Cloudflare `clef-omni` 本次仅做默认「4 问 + 阈值」评测，未做 `--pure` 消融；
-- 图像评测集当前只覆盖“图内文字”（120 条截图，8 类 × 15），不含真实 NSFW / 暴力实拍图；单类 15 条使分类别 F1 波动较大，不能据此评价模型对真实违规图像内容的识别能力；
-- `clef-omni` 图像模式仅测了单图 + 多题组合，未覆盖多图、视频、音频输入；
-- 百炼复测使用并发 16，与其余模型的并发 4 不同，吞吐数字不可直接横比；
-- 当前是单机 Demo 定位，未包含登录、多租户、任务队列与限流等生产化能力。
+- Alibaba Cloud DashScope's upstream gateway content pre-filter can reject highly explicit images with `HTTP 400 DataInspectionFailed` before they reach `decision-model` (observed on 1/120 screenshots and 1/50 UnsafeBench images).
+- `decision-model-preview` is sunsetting soon, and its 2026-10-30 rerun used concurrency 16 (vs concurrency 4 for all other models), so its throughput is not directly comparable.
+- StartLux has significantly higher latency (P50 ~1.7s, P95 ~11.3s at concurrency 4), requiring higher timeouts and retry budgets in production.
+- Public dataset labels are mapped directly rather than independently re-annotated and may differ from specific production policies.
+- `jev-latest` has not been benchmarked yet, and `--pure` ablation has not yet been run on `decision-model` or `clef-omni`.
+- The committed 120-image set tests in-image text (15 per class); UnsafeBench covers 50 real/AI images locally and is not committed due to dataset licensing. Only single-image inputs have been tested so far (no multi-image, audio, or video).
+- Single-node demo scope: no auth, multi-tenancy, distributed queue, or rate-limiting middleware.
 
 ## 📄 License
 
-- **代码**：MIT，见 [LICENSE](LICENSE)
-- **数据集**：COLD、ToxiCN、Safety-Prompts、中文垃圾短信、NSFW 图片描述，版权归各自作者所有；本仓库仅包含按固定规则生成的评测样本，不分发上游原始文件，详见 [data/README.md](data/README.md)
-- **模型输出/跑分结果**：仅用于研究与评测展示，不代表模型官方结论
+- **Code**: MIT ([LICENSE](LICENSE))
+- **Datasets**: COLD, ToxiCN, Safety-Prompts, Chinese SMS Spam, NSFW Image Captions, and UnsafeBench remain the property of their respective authors; this repository only distributes fixed-seed derived evaluation samples and never redistributes raw upstream archives (see [data/README.md](data/README.md))
+- **Benchmark Outputs**: For research and evaluation reference only; do not represent official vendor benchmarks
 
-## 🙏 致谢
+## 🙏 Acknowledgements
 
-- [TypeSafe System One](https://typesafe.ai/) · [StartLux DecisionPivot](https://github.com/StartLuxLabs/DecisionPivot) · 阿里云百炼 · BambooNode · Jev · [Cloudflare Workers AI clef-omni](https://developers.cloudflare.com/workers-ai/models/clef-omni/)
-- COLD / ToxiCN / Safety-Prompts / 中文垃圾短信 / NSFW 数据集作者
-- 所有指标与截图均由本项目脚本真实运行生成
+- [TypeSafe System One](https://typesafe.ai/) · [StartLux DecisionPivot](https://github.com/StartLuxLabs/DecisionPivot) · Alibaba Cloud Model Studio (DashScope) · BambooNode · Jev · [Cloudflare Workers AI clef-omni](https://developers.cloudflare.com/workers-ai/models/clef-omni/)
+- Authors of COLD, ToxiCN, Safety-Prompts, Chinese SMS Spam, NSFW Image Captions, and UnsafeBench
+- All metrics and screenshots were generated directly from real runs of this repository

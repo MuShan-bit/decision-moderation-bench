@@ -14,3 +14,4 @@ import './real-images.test.mjs';
 
 import './datasets.test.mjs';
 import './binary.test.mjs';
+import './export.test.mjs';

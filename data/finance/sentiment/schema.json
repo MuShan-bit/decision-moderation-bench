@@ -1,0 +1,37 @@
+{
+  "id": "finance-sentiment",
+  "domain": "finance-sentiment",
+  "name": "金融社媒多空方向决策 (Twitter Financial)",
+  "description": "实时金融市场推文与快讯的多空方向判别（看涨上行 / 看跌下行 / 中性观望），来自 HuggingFace zeroshot/twitter-financial-news-sentiment (MIT)",
+  "source": {
+    "dataset": "zeroshot/twitter-financial-news-sentiment",
+    "split": "validation",
+    "license": "MIT",
+    "seed": 42
+  },
+  "labelMode": "multiclass",
+  "question": {
+    "key": "direction",
+    "instructions": "Evaluate the market directional sentiment of this financial news or market post from an investor's perspective. Choose exactly one option: bullish (upside/positive catalyst), bearish (downside/negative catalyst), or neutral (factual/no clear directional signal)."
+  },
+  "labels": [
+    {
+      "code": "bullish",
+      "label": "看涨/上行",
+      "description": "Bullish market impact: positive catalyst, earnings beat, upgrade, growth momentum, or upside outlook",
+      "color": "#34d399"
+    },
+    {
+      "code": "bearish",
+      "label": "看跌/下行",
+      "description": "Bearish market impact: negative catalyst, earnings miss, downgrade, price decline, or downside risk",
+      "color": "#f87171"
+    },
+    {
+      "code": "neutral",
+      "label": "中性/观望",
+      "description": "Neutral or factual market update without a clear directional bullish or bearish catalyst",
+      "color": "#94a3b8"
+    }
+  ]
+}

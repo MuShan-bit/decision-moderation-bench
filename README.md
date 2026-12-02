@@ -44,6 +44,7 @@
 | `startlux-decision-27b-autothink` | BambooNode (`bamboonode`) | Text | StartLux DecisionPivot model |
 | `jev-preview` / `jev-latest` | Jev / TypeSafe (`jev`) | Text | Official TypeSafe gateway (`jev-preview` evaluated; `jev-latest` supported) |
 | `clef-omni` | Cloudflare Workers AI (`cloudflare`) | Text & Image (`base64`) | Multimodal decision model on Workers AI |
+| `DMIND/Kairos` | Minara Cloud (`minara` / `kairos`) | Text & Image (`assets`) | Financial & event-driven System 1 decision model (`https://minara.cloud/docs/system-one`) |
 | `mock-rule-v1` | Built-in Mock (`mock`) | Text | Offline rule-based simulator (for demo & testing only) |
 
 ## 🗂️ Available Datasets & Sources
@@ -62,6 +63,9 @@ Each dataset is registered as an explicit profile in `server/dataset-profiles.mj
 | `vision-pets` | Vision Decision | `multiclass` (12 cat/dog breeds) | 120 | `data/vision/pets/samples.jsonl` | ✅ |
 | `vision-beans` | Vision Decision | `multiclass` (3 leaf disease classes) | 128 | `data/vision/beans/samples.jsonl` | ✅ |
 | `vision-eurosat` | Vision Decision | `multiclass` (10 satellite land-use classes) | 120 | `data/vision/eurosat/samples.jsonl` | ✅ |
+| `finance-sentiment` | Financial Decision | `multiclass` (3 market directions: bullish/bearish/neutral) | 180 | `data/finance/sentiment/samples.jsonl` | ✅ |
+| `finance-phrasebank` | Financial Decision | `multiclass` (3 corporate sentiment classes) | 180 | `data/finance/phrasebank/samples.jsonl` | ✅ |
+| `finance-events` | Financial Decision | `multiclass` (10 market event routing classes) | 149 | `data/finance/events/samples.jsonl` | ✅ |
 
 > Also includes `data/images/text_baseline.jsonl` (120-sample matched text baseline for `text-image`) and supports custom JSONL datasets via `DATASET_PATH` or `--dataset <path>`.
 
@@ -76,6 +80,9 @@ Each dataset is registered as an explicit profile in `server/dataset-profiles.mj
 | Pet Breed Classification (`vision-pets`) | HuggingFace [`timm/oxford-iiit-pet`](https://huggingface.co/datasets/timm/oxford-iiit-pet) (`test` split, 12 breeds × 10, `seed=42`) | [data/vision/README.md](data/vision/README.md) |
 | Plant Leaf Pathology (`vision-beans`) | HuggingFace [`AI-Lab-Makerere/beans`](https://huggingface.co/datasets/AI-Lab-Makerere/beans) (full official `test` split, 128 images) | [data/vision/README.md](data/vision/README.md) |
 | Satellite Remote Sensing (`vision-eurosat`) | HuggingFace [`blanchon/EuroSat`](https://huggingface.co/datasets/blanchon/EuroSat) (`test` split, 10 classes × 12, `seed=42`) | [data/vision/README.md](data/vision/README.md) |
+| Market Direction (`finance-sentiment`) | HuggingFace [`zeroshot/twitter-financial-news-sentiment`](https://huggingface.co/datasets/zeroshot/twitter-financial-news-sentiment) (`validation`, MIT, 3 × 60, `seed=42`) | [data/finance/README.md](data/finance/README.md) |
+| Corporate Financial Sentiment (`finance-phrasebank`) | HuggingFace [`FinanceInc/auditor_sentiment`](https://huggingface.co/datasets/FinanceInc/auditor_sentiment) (`test`, Financial PhraseBank, 3 × 60, `seed=42`) | [data/finance/README.md](data/finance/README.md) |
+| Financial Event Routing (`finance-events`) | HuggingFace [`zeroshot/twitter-financial-news-topic`](https://huggingface.co/datasets/zeroshot/twitter-financial-news-topic) (`validation`, MIT, 10 classes, `seed=42`) | [data/finance/README.md](data/finance/README.md) |
 
 ## 🚀 Usage
 
@@ -103,6 +110,7 @@ npm start
 | `BAMBOONODE_API_KEY` | For `bamboonode` | BambooNode gateway API key |
 | `JEVMODEL_API_KEY` | For `jev` | Jev / TypeSafe official gateway API key |
 | `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | For `cloudflare` | Cloudflare Workers AI credentials (`clef-omni`) |
+| `MINARA_API_KEY` (or `KAIROS_API_KEY`) | For `minara` | Minara Cloud API key (`DMIND/Kairos`, `MINARA_BASE_URL` defaults to `https://minara.cloud/v1`) |
 | `MODERATION_PROVIDER` / `MODERATION_MODEL` | No | Defaults: `dashscope` / `decision-model` |
 | `DATASET` / `DATASET_PATH` | No | Default profile ID (e.g. `text`, `vision-food`) or custom JSONL path |
 | `PORT` / `HOST` / `RESULTS_DIR` | No | Defaults: `8788` / `127.0.0.1` / `results/` |
@@ -165,6 +173,7 @@ npm test
 
 ## 🙏 Acknowledgements
 
-- **Protocols & Model Providers**: [TypeSafe System One](https://typesafe.ai/) · [StartLux DecisionPivot](https://github.com/StartLuxLabs/DecisionPivot) · Alibaba Cloud Model Studio (DashScope) · BambooNode · Jev · [Cloudflare Workers AI (`clef-omni`)](https://developers.cloudflare.com/workers-ai/models/clef-omni/)
+- **Protocols & Model Providers**: [TypeSafe System One](https://typesafe.ai/) · [StartLux DecisionPivot](https://github.com/StartLuxLabs/DecisionPivot) · Alibaba Cloud Model Studio (DashScope) · BambooNode · Jev · [Cloudflare Workers AI (`clef-omni`)](https://developers.cloudflare.com/workers-ai/models/clef-omni/) · [DMind Kairos & Minara Cloud](https://minara.cloud/docs/system-one)
 - **Content Moderation Datasets**: Authors of COLD, ToxiCN, Safety-Prompts, Chinese SMS Spam, NSFW Image Captions, and [UnsafeBench](https://arxiv.org/abs/2405.03486)
 - **Vision Decision Datasets (HuggingFace)**: Authors & maintainers of [`ethz/food101`](https://huggingface.co/datasets/ethz/food101), [`timm/oxford-iiit-pet`](https://huggingface.co/datasets/timm/oxford-iiit-pet), [`AI-Lab-Makerere/beans`](https://huggingface.co/datasets/AI-Lab-Makerere/beans), and [`blanchon/EuroSat`](https://huggingface.co/datasets/blanchon/EuroSat)
+- **Financial Decision Datasets (HuggingFace)**: Authors & maintainers of [`zeroshot/twitter-financial-news-sentiment`](https://huggingface.co/datasets/zeroshot/twitter-financial-news-sentiment), [`zeroshot/twitter-financial-news-topic`](https://huggingface.co/datasets/zeroshot/twitter-financial-news-topic), and [`FinanceInc/auditor_sentiment`](https://huggingface.co/datasets/FinanceInc/auditor_sentiment) (Financial PhraseBank)

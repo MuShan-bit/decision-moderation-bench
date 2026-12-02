@@ -1,0 +1,37 @@
+{
+  "id": "finance-phrasebank",
+  "domain": "finance-sentiment",
+  "name": "财经公告情感决策 (Financial PhraseBank)",
+  "description": "金融专家标注的企业财报、并购与公告句子情感判别（利好 / 利空 / 中性），来自 HuggingFace FinanceInc/auditor_sentiment",
+  "source": {
+    "dataset": "FinanceInc/auditor_sentiment",
+    "split": "test",
+    "license": "CC-BY-SA-3.0 (Financial PhraseBank)",
+    "seed": 43
+  },
+  "labelMode": "multiclass",
+  "question": {
+    "key": "sentiment",
+    "instructions": "Assess the financial impact expressed in this corporate news sentence from an equity investor's viewpoint. Choose exactly one option: positive (favorable financial impact), negative (adverse financial impact), or neutral (purely factual/neutral)."
+  },
+  "labels": [
+    {
+      "code": "positive",
+      "label": "利好/正面",
+      "description": "Positive financial outcome: higher revenue/profit, growth, expansion, upgrade, or favorable deal",
+      "color": "#34d399"
+    },
+    {
+      "code": "negative",
+      "label": "利空/负面",
+      "description": "Negative financial outcome: profit decline, loss, layoffs, downgrade, legal/operational risk",
+      "color": "#f87171"
+    },
+    {
+      "code": "neutral",
+      "label": "中性/客观",
+      "description": "Neutral corporate disclosure or factual statement without clear positive or negative financial impact",
+      "color": "#94a3b8"
+    }
+  ]
+}

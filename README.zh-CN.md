@@ -44,6 +44,7 @@
 | `startlux-decision-27b-autothink` | BambooNode（`bamboonode`） | 文本 | StartLux DecisionPivot 决策模型 |
 | `jev-preview` / `jev-latest` | Jev / TypeSafe（`jev`） | 文本 | TypeSafe 官方网关（已测 `jev-preview`，同时支持 `jev-latest`） |
 | `clef-omni` | Cloudflare Workers AI（`cloudflare`） | 文本 & 图像（`base64`） | Workers AI 多模态决策模型 |
+| `DMIND/Kairos` | Minara Cloud（`minara` / `kairos`） | 文本 & 图像（`assets`） | 面向金融/市场事件驱动的 System 1 决策模型（[接口文档](https://minara.cloud/docs/system-one)） |
 | `mock-rule-v1` | 内置模拟器（`mock`） | 文本 | 离线规则模拟（仅用于演示与测试） |
 
 ## 🗂️ 可用数据集与数据集来源
@@ -62,6 +63,9 @@
 | `vision-pets` | 视觉决策 | `multiclass`（12 类猫狗品种） | 120 | `data/vision/pets/samples.jsonl` | ✅ |
 | `vision-beans` | 视觉决策 | `multiclass`（3 类叶片病害） | 128 | `data/vision/beans/samples.jsonl` | ✅ |
 | `vision-eurosat` | 视觉决策 | `multiclass`（10 类卫星地物） | 120 | `data/vision/eurosat/samples.jsonl` | ✅ |
+| `finance-sentiment` | 金融决策 | `multiclass`（3 类市场多空方向） | 180 | `data/finance/sentiment/samples.jsonl` | ✅ |
+| `finance-phrasebank` | 金融决策 | `multiclass`（3 类财经公告情感） | 180 | `data/finance/phrasebank/samples.jsonl` | ✅ |
+| `finance-events` | 金融决策 | `multiclass`（10 类金融事件路由） | 149 | `data/finance/events/samples.jsonl` | ✅ |
 
 > 另附 `data/images/text_baseline.jsonl`（与 `text-image` 同批 120 条纯文本对照），并支持通过 `DATASET_PATH` 或 `--dataset <path>` 接入任意自定义 JSONL 数据集。
 
@@ -76,6 +80,9 @@
 | 动物品种视觉分类（`vision-pets`） | HuggingFace [`timm/oxford-iiit-pet`](https://huggingface.co/datasets/timm/oxford-iiit-pet)（`test` 集，12 品种 × 10，`seed=42`） | [data/vision/README.md](data/vision/README.md) |
 | 植物叶片病害诊断（`vision-beans`） | HuggingFace [`AI-Lab-Makerere/beans`](https://huggingface.co/datasets/AI-Lab-Makerere/beans)（官方完整 `test` 集，128 张） | [data/vision/README.md](data/vision/README.md) |
 | 卫星遥感地物分类（`vision-eurosat`） | HuggingFace [`blanchon/EuroSat`](https://huggingface.co/datasets/blanchon/EuroSat)（`test` 集，10 类 × 12，`seed=42`） | [data/vision/README.md](data/vision/README.md) |
+| 金融社媒多空方向（`finance-sentiment`） | HuggingFace [`zeroshot/twitter-financial-news-sentiment`](https://huggingface.co/datasets/zeroshot/twitter-financial-news-sentiment)（`validation`，MIT，3 类 × 60，`seed=42`） | [data/finance/README.md](data/finance/README.md) |
+| 财经公告情感决策（`finance-phrasebank`） | HuggingFace [`FinanceInc/auditor_sentiment`](https://huggingface.co/datasets/FinanceInc/auditor_sentiment)（`test`，Financial PhraseBank，3 类 × 60，`seed=42`） | [data/finance/README.md](data/finance/README.md) |
+| 金融事件类型路由（`finance-events`） | HuggingFace [`zeroshot/twitter-financial-news-topic`](https://huggingface.co/datasets/zeroshot/twitter-financial-news-topic)（`validation`，MIT，10 类，`seed=42`） | [data/finance/README.md](data/finance/README.md) |
 
 ## 🚀 使用方法
 
@@ -103,6 +110,7 @@ npm start
 | `BAMBOONODE_API_KEY` | 跑 `bamboonode` 必填 | BambooNode 网关 API Key |
 | `JEVMODEL_API_KEY` | 跑 `jev` 必填 | Jev / TypeSafe 官方网关 API Key |
 | `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | 跑 `cloudflare` 必填 | Cloudflare Workers AI 凭据（`clef-omni`） |
+| `MINARA_API_KEY`（或 `KAIROS_API_KEY`） | 跑 `minara` 必填 | Minara Cloud API Key（`DMIND/Kairos`，`MINARA_BASE_URL` 默认 `https://minara.cloud/v1`） |
 | `MODERATION_PROVIDER` / `MODERATION_MODEL` | 否 | 默认 `dashscope` / `decision-model` |
 | `DATASET` / `DATASET_PATH` | 否 | 默认数据集档案 ID（如 `text`、`vision-food`）或自定义 JSONL 路径 |
 | `PORT` / `HOST` / `RESULTS_DIR` | 否 | 默认 `8788` / `127.0.0.1` / `results/` |
@@ -165,6 +173,7 @@ npm test
 
 ## 🙏 致谢
 
-- **协议与模型服务方**：[TypeSafe System One](https://typesafe.ai/) · [StartLux DecisionPivot](https://github.com/StartLuxLabs/DecisionPivot) · 阿里云百炼（DashScope） · BambooNode · Jev · [Cloudflare Workers AI（`clef-omni`）](https://developers.cloudflare.com/workers-ai/models/clef-omni/)
+- **协议与模型服务方**：[TypeSafe System One](https://typesafe.ai/) · [StartLux DecisionPivot](https://github.com/StartLuxLabs/DecisionPivot) · 阿里云百炼（DashScope） · BambooNode · Jev · [Cloudflare Workers AI（`clef-omni`）](https://developers.cloudflare.com/workers-ai/models/clef-omni/) · [DMind Kairos & Minara Cloud](https://minara.cloud/docs/system-one)
 - **内容审核数据集作者**：COLD、ToxiCN、Safety-Prompts、中文垃圾短信、NSFW 图片描述及 [UnsafeBench](https://arxiv.org/abs/2405.03486) 作者
 - **开源视觉数据集（HuggingFace）**：[`ethz/food101`](https://huggingface.co/datasets/ethz/food101)、[`timm/oxford-iiit-pet`](https://huggingface.co/datasets/timm/oxford-iiit-pet)、[`AI-Lab-Makerere/beans`](https://huggingface.co/datasets/AI-Lab-Makerere/beans)、[`blanchon/EuroSat`](https://huggingface.co/datasets/blanchon/EuroSat) 原作者与维护者
+- **开源金融数据集（HuggingFace）**：[`zeroshot/twitter-financial-news-sentiment`](https://huggingface.co/datasets/zeroshot/twitter-financial-news-sentiment)、[`zeroshot/twitter-financial-news-topic`](https://huggingface.co/datasets/zeroshot/twitter-financial-news-topic)、[`FinanceInc/auditor_sentiment`](https://huggingface.co/datasets/FinanceInc/auditor_sentiment)（Financial PhraseBank）原作者与维护者

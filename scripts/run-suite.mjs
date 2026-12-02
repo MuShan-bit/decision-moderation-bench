@@ -43,6 +43,7 @@ export function buildSuiteMatrix(cfg, options = {}) {
     bamboonode: Boolean(cfg.bamboonodeApiKey),
     jev: Boolean(cfg.jevApiKey),
     cloudflare: Boolean(cfg.cloudflareApiToken && cfg.cloudflareAccountId),
+    minara: Boolean(cfg.minaraApiKey),
   };
 
   const localAvailable = (datasetId) => {
@@ -60,15 +61,20 @@ export function buildSuiteMatrix(cfg, options = {}) {
     { provider: 'bamboonode', model: 'startlux-decision-27b-autothink' },
     { provider: 'jev', model: 'jev-preview' },
     { provider: 'cloudflare', model: 'clef-omni' },
+    { provider: 'minara', model: 'DMIND/Kairos' },
   ];
 
   const imageModels = [
     { provider: 'dashscope', model: 'decision-model' },
     { provider: 'cloudflare', model: 'clef-omni' },
+    { provider: 'minara', model: 'DMIND/Kairos' },
   ];
 
   const rawTasks = [
     ...textModels.map((m) => ({ ...m, dataset: 'text', datasetArg: 'text', concurrency })),
+    ...textModels.map((m) => ({ ...m, dataset: 'finance-sentiment', datasetArg: 'finance-sentiment', concurrency })),
+    ...textModels.map((m) => ({ ...m, dataset: 'finance-phrasebank', datasetArg: 'finance-phrasebank', concurrency })),
+    ...textModels.map((m) => ({ ...m, dataset: 'finance-events', datasetArg: 'finance-events', concurrency })),
     ...imageModels.map((m) => ({ ...m, dataset: 'text-image', datasetArg: 'text-image', concurrency })),
     ...imageModels.map((m) => ({
       ...m,

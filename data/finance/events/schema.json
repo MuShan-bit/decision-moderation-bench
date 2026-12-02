@@ -1,0 +1,79 @@
+{
+  "id": "finance-events",
+  "domain": "finance-events",
+  "name": "金融新闻事件类型路由 (Financial Topics)",
+  "description": "10 类核心交易事件路由（财报、央行、评级、并购、宏观、监管、分红、IPO、能源、外汇），来自 HuggingFace zeroshot/twitter-financial-news-topic (MIT)",
+  "source": {
+    "dataset": "zeroshot/twitter-financial-news-topic",
+    "split": "validation",
+    "license": "MIT",
+    "seed": 44
+  },
+  "labelMode": "multiclass",
+  "question": {
+    "key": "event_type",
+    "instructions": "Classify this financial news item into the single most specific market event category for automated news routing."
+  },
+  "labels": [
+    {
+      "code": "earnings",
+      "label": "财报业绩",
+      "description": "Quarterly/annual earnings reports, EPS, revenue beats or misses, and guidance",
+      "color": "#5eead4"
+    },
+    {
+      "code": "fed_central_banks",
+      "label": "央行与货币政策",
+      "description": "Federal Reserve, ECB, BOJ, interest rates, quantitative tightening/easing, central bank speeches",
+      "color": "#38bdf8"
+    },
+    {
+      "code": "analyst_update",
+      "label": "分析师评级",
+      "description": "Brokerage upgrades, downgrades, price target revisions, or analyst coverage initiations",
+      "color": "#a78bfa"
+    },
+    {
+      "code": "ma_investments",
+      "label": "并购与投融资",
+      "description": "Mergers, acquisitions, buyouts, strategic stakes, venture/private equity investments",
+      "color": "#f472b6"
+    },
+    {
+      "code": "macro",
+      "label": "宏观经济数据",
+      "description": "Inflation (CPI/PCE), GDP, jobs/unemployment, PMI, recession indicators, macroeconomic trends",
+      "color": "#fbbf24"
+    },
+    {
+      "code": "legal_regulation",
+      "label": "监管与法律诉讼",
+      "description": "SEC/FTC/antitrust probes, fines, lawsuits, compliance rulings, financial regulation",
+      "color": "#f87171"
+    },
+    {
+      "code": "dividend",
+      "label": "分红派息",
+      "description": "Dividend declarations, raises, cuts, ex-dividend dates, yield announcements",
+      "color": "#34d399"
+    },
+    {
+      "code": "ipo",
+      "label": "IPO 上市",
+      "description": "Initial public offerings, S-1 filings, SPAC debuts, listing valuations",
+      "color": "#fb923c"
+    },
+    {
+      "code": "energy_oil",
+      "label": "能源与原油",
+      "description": "Crude oil, OPEC+, natural gas, refineries, energy commodities and producers",
+      "color": "#eab308"
+    },
+    {
+      "code": "currencies",
+      "label": "外汇与汇率",
+      "description": "FX pairs (USD, EUR, JPY, GBP, CNY), currency moves, foreign exchange market updates",
+      "color": "#60a5fa"
+    }
+  ]
+}

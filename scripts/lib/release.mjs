@@ -211,6 +211,9 @@ export function selectReleaseRuns(resultsDir, options = {}) {
     'vision-pets',
     'vision-beans',
     'vision-eurosat',
+    'finance-sentiment',
+    'finance-phrasebank',
+    'finance-events',
   ];
   selected.sort((a, b) => {
     const sa = normalizeRunSummary(a);

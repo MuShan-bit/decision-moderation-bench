@@ -207,6 +207,12 @@ export function defaultDatasetName(datasetId) {
       return '植物叶片病害诊断 (Beans)';
     case 'vision-eurosat':
       return '卫星遥感地物分类 (EuroSAT)';
+    case 'finance-sentiment':
+      return '金融社媒多空方向决策 (Twitter Financial)';
+    case 'finance-phrasebank':
+      return '财经公告情感决策 (Financial PhraseBank)';
+    case 'finance-events':
+      return '金融新闻事件类型路由 (Financial Topics)';
     default:
       return datasetId || '自定义数据集';
   }
@@ -420,6 +426,9 @@ function groupRunsByDataset(runs) {
     'vision-pets',
     'vision-beans',
     'vision-eurosat',
+    'finance-sentiment',
+    'finance-phrasebank',
+    'finance-events',
   ];
   return [...map.values()].sort((a, b) => {
     const ia = order.indexOf(a.datasetId);

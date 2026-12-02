@@ -17,7 +17,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const TEXT_DATASET_ID = 'text';
 export const DEFAULT_DATASET_ID = TEXT_DATASET_ID;
-export const IMAGE_PROVIDERS = Object.freeze(['dashscope', 'cloudflare']);
+export const IMAGE_PROVIDERS = Object.freeze(['dashscope', 'cloudflare', 'minara']);
 
 export const DATASET_PROFILES = Object.freeze([
   Object.freeze({
@@ -140,6 +140,52 @@ export const DATASET_PROFILES = Object.freeze([
     localOnly: false,
     labelMode: 'multiclass',
     description: 'HuggingFace blanchon/EuroSat 原生 10 类 Sentinel-2 卫星遥感地物俯视分类（120 张）',
+  }),
+  // ---- 金融新闻与市场事件决策基准集（HuggingFace 开源数据源，契合 DMIND/Kairos 等金融/通用决策模型）----
+  Object.freeze({
+    id: 'finance-sentiment',
+    domain: 'finance-sentiment',
+    name: '金融社媒多空方向决策 (Twitter Financial)',
+    kind: 'finance-sentiment',
+    modality: 'text',
+    relPath: 'data/finance/sentiment/samples.jsonl',
+    imagesRelPath: null,
+    schemaRelPath: 'data/finance/sentiment/schema.json',
+    providers: null,
+    committed: true,
+    localOnly: false,
+    labelMode: 'multiclass',
+    description: 'HuggingFace zeroshot/twitter-financial-news-sentiment (MIT) 180 条均衡样本，3 类市场多空方向（看涨/看跌/中性）',
+  }),
+  Object.freeze({
+    id: 'finance-phrasebank',
+    domain: 'finance-sentiment',
+    name: '财经公告情感决策 (Financial PhraseBank)',
+    kind: 'finance-phrasebank',
+    modality: 'text',
+    relPath: 'data/finance/phrasebank/samples.jsonl',
+    imagesRelPath: null,
+    schemaRelPath: 'data/finance/phrasebank/schema.json',
+    providers: null,
+    committed: true,
+    localOnly: false,
+    labelMode: 'multiclass',
+    description: 'HuggingFace FinanceInc/auditor_sentiment 专家标注 180 条均衡样本，3 类财经公告情感（利好/利空/中性）',
+  }),
+  Object.freeze({
+    id: 'finance-events',
+    domain: 'finance-events',
+    name: '金融新闻事件类型路由 (Financial Topics)',
+    kind: 'finance-events',
+    modality: 'text',
+    relPath: 'data/finance/events/samples.jsonl',
+    imagesRelPath: null,
+    schemaRelPath: 'data/finance/events/schema.json',
+    providers: null,
+    committed: true,
+    localOnly: false,
+    labelMode: 'multiclass',
+    description: 'HuggingFace zeroshot/twitter-financial-news-topic (MIT) 150 条均衡样本，10 类核心交易事件类型路由',
   }),
 ]);
 

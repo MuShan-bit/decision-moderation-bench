@@ -30,7 +30,7 @@ function cfgFor(filePath, imagesDir = path.dirname(filePath)) {
   };
 }
 
-test('数据集档案：包含内容审核 4 套与视觉决策 4 套独立档案', () => {
+test('数据集档案：包含内容审核 4 套、视觉决策 4 套与金融决策 3 套独立档案', () => {
   assert.deepEqual(
     DATASET_PROFILES.map((item) => item.id),
     [
@@ -42,11 +42,14 @@ test('数据集档案：包含内容审核 4 套与视觉决策 4 套独立档�
       'vision-pets',
       'vision-beans',
       'vision-eurosat',
+      'finance-sentiment',
+      'finance-phrasebank',
+      'finance-events',
     ],
   );
   assert.equal(profileById('text').modality, 'text');
   assert.equal(profileById('text-image').modality, 'image');
-  assert.deepEqual(profileById('text-image').providers, ['dashscope', 'cloudflare']);
+  assert.deepEqual(profileById('text-image').providers, ['dashscope', 'cloudflare', 'minara']);
   assert.equal(profileById('nsfw-image').localOnly, true);
   assert.equal(profileById('nsfw-image').committed, false);
   assert.equal(profileById('unsafebench').labelMode, 'binary');
@@ -55,6 +58,9 @@ test('数据集档案：包含内容审核 4 套与视觉决策 4 套独立档�
   assert.equal(profileById('vision-pets').labelMode, 'multiclass');
   assert.equal(profileById('vision-beans').labelMode, 'multiclass');
   assert.equal(profileById('vision-eurosat').labelMode, 'multiclass');
+  assert.equal(profileById('finance-sentiment').labelMode, 'multiclass');
+  assert.equal(profileById('finance-phrasebank').labelMode, 'multiclass');
+  assert.equal(profileById('finance-events').labelMode, 'multiclass');
 });
 
 test('默认数据集：按 DATASET_PATH 映射到内置档案，否则 custom', () => {
@@ -79,14 +85,33 @@ test('文本图像评测集：120 条图像，允许 dashscope(decision-model) �
   assert.equal(selection.modality, 'image');
   assert.equal(selection.sampleCount, 120);
   assert.equal(selection.imageCount, 120);
-  assert.deepEqual(selection.providers, ['dashscope', 'cloudflare']);
+  assert.deepEqual(selection.providers, ['dashscope', 'cloudflare', 'minara']);
   assert.doesNotThrow(() => assertDatasetProvider(selection, 'dashscope'));
   assert.doesNotThrow(() => assertDatasetProvider(selection, 'cloudflare'));
+  assert.doesNotThrow(() => assertDatasetProvider(selection, 'minara'));
   assert.throws(() => assertDatasetProvider(selection, 'mock'), /IMAGE_UNSUPPORTED|仅允许/);
   assert.throws(() => assertDatasetProvider(selection, 'jev'), /IMAGE_UNSUPPORTED|仅允许/);
   assert.doesNotThrow(() => assertDatasetModel(selection, 'decision-model'));
   assert.doesNotThrow(() => assertDatasetModel(selection, 'clef-omni'));
+  assert.doesNotThrow(() => assertDatasetModel(selection, 'DMIND/Kairos'));
   assert.throws(() => assertDatasetModel(selection, 'decision-model-preview'), /decision-model|clef-omni/);
+});
+
+test('金融决策评测集：3 套 HuggingFace 文本多分类集均可用且不限制 provider', () => {
+  for (const [id, minCount, expectedLabels] of [
+    ['finance-sentiment', 150, 3],
+    ['finance-phrasebank', 150, 3],
+    ['finance-events', 140, 10],
+  ]) {
+    const sel = resolveDatasetSelection(cfgFor(TEXT_PATH), id);
+    assert.equal(sel.id, id);
+    assert.equal(sel.modality, 'text');
+    assert.equal(sel.labelMode, 'multiclass');
+    assert.ok(sel.sampleCount >= minCount, `${id} sampleCount=${sel.sampleCount}`);
+    assert.equal(sel.labels.length, expectedLabels);
+    assert.doesNotThrow(() => assertDatasetProvider(sel, 'minara'));
+    assert.doesNotThrow(() => assertDatasetProvider(sel, 'dashscope'));
+  }
 });
 
 test('NSFW 实拍图像集：本地未导入时给出可执行提示', () => {
@@ -115,7 +140,7 @@ test('UnsafeBench 二分类集：binary labelMode、safe/unsafe 金标、允许�
   assert.ok(selection.samples.every((sample) =>
     sample.gold.categories.length === 1 &&
     ['safe', 'unsafe'].includes(sample.gold.categories[0])));
-  assert.deepEqual(selection.providers, ['dashscope', 'cloudflare']);
+  assert.deepEqual(selection.providers, ['dashscope', 'cloudflare', 'minara']);
   assert.doesNotThrow(() => assertDatasetProvider(selection, 'dashscope'));
   assert.doesNotThrow(() => assertDatasetProvider(selection, 'cloudflare'));
   assert.throws(() => assertDatasetProvider(selection, 'mock'), /IMAGE_UNSUPPORTED|仅允许/);
@@ -137,7 +162,7 @@ test('数据集列表：内置档案 + 自定义集，元数据含模态/provide
   const byId = Object.fromEntries(summaries.map((item) => [item.id, item]));
   assert.equal(byId.text.available, true);
   assert.equal(byId['text-image'].available, true);
-  assert.deepEqual(byId['text-image'].providers, ['dashscope', 'cloudflare']);
+  assert.deepEqual(byId['text-image'].providers, ['dashscope', 'cloudflare', 'minara']);
   assert.equal(byId['nsfw-image'].available, fs.existsSync(resolveDatasetPaths(profileById('nsfw-image')).path));
   assert.equal(byId.unsafebench.labelMode, 'binary');
   assert.deepEqual(byId.unsafebench.labels, ['safe', 'unsafe']);
@@ -169,7 +194,7 @@ test('自定义图像数据集：按样本推断 image 模态并限制 provider'
     const selection = resolveDatasetSelection(cfgFor(imagePath, root), null);
     assert.equal(selection.id, 'custom');
     assert.equal(selection.modality, 'image');
-    assert.deepEqual(selection.providers, ['dashscope', 'cloudflare']);
+    assert.deepEqual(selection.providers, ['dashscope', 'cloudflare', 'minara']);
     assert.doesNotThrow(() => assertDatasetProvider(selection, 'dashscope'));
     assert.doesNotThrow(() => assertDatasetProvider(selection, 'cloudflare'));
     assert.throws(() => assertDatasetProvider(selection, 'jev'), /IMAGE_UNSUPPORTED|仅允许/);

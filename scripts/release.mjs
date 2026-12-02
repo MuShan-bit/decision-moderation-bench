@@ -118,6 +118,29 @@ function getExistingTags() {
   } catch {
     // ignore
   }
+  try {
+    const out = execFileSync('gh', ['release', 'list', '--limit', '100', '--json', 'tagName'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+    });
+    const list = JSON.parse(out);
+    if (Array.isArray(list)) {
+      for (const item of list) {
+        if (item?.tagName) tags.add(String(item.tagName).trim());
+      }
+    }
+  } catch {
+    // gh 未登录或离线时尝试 git ls-remote
+    try {
+      const out = execFileSync('git', ['ls-remote', '--tags', 'origin'], { cwd: ROOT, encoding: 'utf8' });
+      for (const line of out.split(/\r?\n/)) {
+        const m = line.match(/refs\/tags\/([^\^]+)$/);
+        if (m && m[1]) tags.add(m[1].trim());
+      }
+    } catch {
+      // ignore
+    }
+  }
   return [...tags];
 }
 

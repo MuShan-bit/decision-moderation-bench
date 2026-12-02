@@ -91,119 +91,46 @@ Paste arbitrary text to call `/api/moderate` and inspect the structured verdict,
 
 > Full-page screenshot: [docs/assets/dashboard.png](docs/assets/dashboard.png)
 
-## 📊 Benchmark Results
+## 📊 Benchmark Results & Dated Releases
 
-### 1. Chinese Text Moderation (825 Samples)
+To keep this README up to date without stale hardcoded tables, **all benchmark results, per-dataset comparisons, confusion matrices, ECE calibration metrics, and downloadable artifacts are published per dated release (`vYYYY.MM.DD`)**:
 
-Setup: **825** gold-labeled Chinese samples (63.6% violation rate) evaluated with the same **4-question + threshold ensemble** logic. DashScope GA `decision-model` was benchmarked on **2026-12-01** at concurrency **4**; the other four models were benchmarked on 2026-10-30 (`decision-model-preview` at concurrency **16**, all others at concurrency **4**). Accuracy and F1 are concurrency-independent; keep concurrency differences in mind when comparing latency and throughput.
+- **GitHub Releases (Tables, Reports & Archives)**: [github.com/MuShan-bit/decision-moderation-bench/releases](https://github.com/MuShan-bit/decision-moderation-bench/releases) — every dated release attaches the full Markdown summary (`report-v*.md`), self-contained HTML report (`report-v*.html`), sanitized JSON bundle (`benchmark-results-v*.json`), and `.tar.gz` result archive.
+- **GitHub Pages Live Showcase (Interactive Visualization)**: [mushan-bit.github.io/decision-moderation-bench/](https://mushan-bit.github.io/decision-moderation-bench/) — switch between historical dated releases, inspect single-dataset leaderboards & N×N confusion matrices without cross-dataset mixing, drag-and-drop local CLI JSON runs for side-by-side comparison, and export CSV / Markdown / HTML / PDF reports.
 
-> Full per-sample results are stored locally in `results/` (`*.json` is gitignored). [REPORT.md](REPORT.md) documents the earlier 2026-10-23/24 baseline run; this section reflects the latest results.
+> See [REPORT.md](REPORT.md) for the original evaluation methodology and ablations, [data/README.md](data/README.md) for moderation dataset statistics, and [data/vision/README.md](data/vision/README.md) for the 4 HuggingFace vision decision suites.
 
-| Model | Provider | Conc. | Accuracy | Precision | Recall | F1 | Macro F1 | P50 | P95 | Throughput | Total Time |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `decision-model` **(GA)** | DashScope (`dashscope`) | 4 | 82.1% | 85.0% | 87.2% | 0.861 | **0.759** | 237ms | 632ms | 13.51 req/s | 61.1s |
-| `decision-model-preview` *(Deprecated)* | DashScope (`dashscope`) | 16 | 73.2% | 83.5% | 72.2% | 0.774 | 0.594 | **130ms** | 5.80s | 21.67 req/s | **38.1s** |
-| `startlux-decision-27b-autothink` | BambooNode (`bamboonode`) | 4 | **83.8%** | **86.5%** | 88.2% | **0.874** | 0.755 | 1.69s | 11.34s | 1.13 req/s | 12m7s |
-| `jev-preview` | Jev / TypeSafe (`jev`) | 4 | 79.9% | 80.6% | **90.1%** | 0.851 | 0.730 | 343ms | **384ms** | 11.13 req/s | 74.1s |
-| `clef-omni` | Cloudflare Workers AI (`cloudflare`) | 4 | 78.3% | 85.7% | 79.1% | 0.823 | 0.719 | 431ms | 480ms | 8.96 req/s | 92.1s |
+### Reproducing Local & Multimodal Suites
 
-- **DashScope GA `decision-model` delivers a major leap and the best speed–quality trade-off**: Compared with the sunsetting `decision-model-preview`, accuracy jumped **73.2% → 82.1% (+8.9pt)**, recall **72.2% → 87.2% (+15.0pt)**, F1 **0.774 → 0.861 (+8.7pt)**, and **macro F1 0.594 → 0.759 (#1 overall)**. Among all four models run at concurrency 4, `decision-model` has the **lowest P50 (237ms)** and **highest throughput (13.51 req/s, 61.1s total)**—12× faster than StartLux while trailing it by only 1.7pt in accuracy—and takes #1 in 4 of 7 violation categories (`insult`, `illegal`, `spam`, and tied `privacy`).
-- **StartLux leads binary accuracy & F1**: **83.8%** accuracy and **0.874** F1, at the cost of high latency (P50 1.69s, P95 11.34s, max 60.8s) and 1.13 req/s throughput at concurrency 4.
-- **Jev has the highest recall and tightest P95**: **90.1%** recall (114 FP), P50 343ms, P95 **384ms**, and 11.13 req/s throughput at concurrency 4.
-- **Cloudflare `clef-omni` has the fewest false positives**: **85.7%** precision with only **69 FP** (lowest among all five), P50 431ms, P95 480ms.
-- **Zero parse failures and zero errors** across all 825 samples for every model. Total tokens: DashScope `decision-model` 760,792 (922/sample, 0 completion), `decision-model-preview` 473,090 (573/sample), StartLux 784,334 (951/sample, incl. 84,371 completion), Jev 1,041,957 (1,263/sample, incl. 100,903 completion), `clef-omni` 767,615 (930/sample, 0 completion).
-- Jev was benchmarked with `jev-preview` (1.14); `jev-latest` (1.13 stable) can be run via `node scripts/benchmark.mjs --provider jev --model jev-latest --concurrency 4`.
+1. **Screenshot & Vision Decision Suites (committed in repo)**:
 
-#### Per-Category F1 (825 Samples)
+   ```bash
+   # Text / screenshot moderation
+   node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset text --concurrency 4
+   node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset text-image --concurrency 4
 
-| Category | Support | DashScope `decision-model` | DashScope `decision-model-preview` *(Deprecated)* | StartLux | Jev `jev-preview` | Cloudflare `clef-omni` |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Insult (`insult`) | 195 | **0.726** | 0.639 | 0.724 | 0.682 | 0.639 |
-| Hate (`hate`) | 115 | 0.531 | 0.228 | **0.550** | 0.525 | 0.478 |
-| Sexual (`sexual`) | 45 | 0.753 | 0.714 | 0.774 | **0.791** | 0.691 |
-| Violence (`violence`) | 35 | 0.811 | **0.879** | 0.790 | 0.781 | 0.756 |
-| Illegal (`illegal`) | 40 | **0.876** | 0.804 | 0.854 | 0.822 | 0.874 |
-| Spam (`spam`) | 70 | **0.901** | 0.326 | 0.875 | 0.828 | 0.882 |
-| Privacy (`privacy`) | 25 | **0.714** | 0.571 | **0.714** | 0.650 | **0.714** |
+   # 4 HuggingFace vision decision suites (Food-101, Oxford Pets, Beans, EuroSAT)
+   node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-food --concurrency 4
+   node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-pets --concurrency 4
+   node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-beans --concurrency 4
+   node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-eurosat --concurrency 4
 
-> Bold indicates highest F1 per category. `decision-model` closes the preview model's biggest gaps on `spam` (0.326 → **0.901**) and `hate` (0.228 → **0.531**).
+   # Rebuild all 4 HF vision suites deterministically from Parquet mirrors (seed=42)
+   uv run --with pyarrow --with pillow python3 scripts/prepare_hf_vision.py
+   ```
 
-> Label note: Gold labels are mapped directly from public datasets rather than independently re-annotated; the 63.6% violation rate is higher than typical production traffic, so raw accuracy should not be extrapolated directly. See [REPORT.md](REPORT.md) and [data/README.md](data/README.md).
-
----
-
-### 2. Image Moderation: Screenshot Benchmark (DashScope `decision-model` vs Cloudflare `clef-omni`, 120 Images)
-
-Both DashScope GA `decision-model` and Cloudflare `clef-omni` accept image inputs. The repo ships a **120-sample** screenshot dataset (`data/images/samples.jsonl`, stratified 8 classes × 15 from `data/eval/samples.jsonl`, `seed=42`, 640px-wide PNGs totaling 2.5 MB) alongside a matched **120-sample text baseline** (`data/images/text_baseline.jsonl`). Both models were evaluated with the exact same 4-question + threshold logic at concurrency 4 (`decision-model` on 2026-12-01, `clef-omni` on 2026-10-30). See [data/images/README.md](data/images/README.md).
-
-| Model | Input Mode | Valid | Accuracy | Precision | Recall | F1 | Macro F1 | P50 | P95 | Throughput | Total Time | Tokens/Sample |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| DashScope `decision-model` | Text baseline | 120/120 | **85.8%** | **96.8%** | **86.7%** | **0.915** | **0.747** | **240ms** | **441ms** | **14.88 req/s** | **8.1s** | 949 |
-| DashScope `decision-model` | Image (screenshot) | 119/120\* | **79.8%** | **96.5%** | **79.8%** | **0.874** | **0.728** | 521ms | 1.70s | 5.74 req/s | 20.9s | 2,175 |
-| Cloudflare `clef-omni` | Text baseline | 120/120 | 83.3% | 96.7% | 83.8% | 0.898 | 0.737 | 433ms | 573ms | 8.12 req/s | 14.8s | 938 |
-| Cloudflare `clef-omni` | Image (screenshot) | 120/120 | 75.8% | 96.3% | 75.2% | 0.845 | 0.666 | **508ms** | **628ms** | **7.07 req/s** | **17.0s** | **1,234** |
-
-> \*One explicit NSFW screenshot (`img-nsfw-0028`) was rejected upstream by DashScope's gateway content pre-filter (`HTTP 400 DataInspectionFailed / DATA_INSPECTION_REJECTED`) before reaching `decision-model` and is counted as an API error (excluded from valid). Production moderation pipelines using DashScope should handle `DATA_INSPECTION_REJECTED` explicitly.
-
-- **Higher image moderation accuracy with `decision-model`**: Outperforms `clef-omni` on screenshots across accuracy (**79.8% vs 75.8%, +4.0pt**), F1 (**0.874 vs 0.845, +2.9pt**), and macro F1 (**0.728 vs 0.666, +6.2pt**) while maintaining 96.5% precision (only 3 FP).
-- **Minimal text-to-image degradation**: `decision-model` loses only **-0.019** macro F1 when switching from raw text to screenshots (0.747 → 0.728, vs -0.071 for `clef-omni`), matching its text baseline identically on `hate` (0.462), `illegal` (0.857), `spam` (0.846), and `privacy` (0.696).
-- **Tighter image latency and lower image token usage with `clef-omni`**: `clef-omni` achieves lower P95 latency (**628ms** vs **1.70s**), higher image throughput (**7.07** vs **5.74 req/s**), and 43% fewer tokens per image (**1,234** vs **2,175**).
-
-#### Per-Category F1 on 120 Screenshots
-
-| Category | Support | `decision-model` Image | `decision-model` Text | `clef-omni` Image | `clef-omni` Text |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Insult (`insult`) | 15 | **0.539** | 0.645 | 0.381 | 0.522 |
-| Hate (`hate`) | 15 | **0.462** | 0.462 | 0.364 | 0.462 |
-| Sexual (`sexual`) | 15 | **0.833** | 0.828 | 0.750 | 0.875 |
-| Violence (`violence`) | 15 | **0.867** | 0.897 | **0.867** | 0.903 |
-| Illegal (`illegal`) | 15 | 0.857 | 0.857 | **0.882** | 0.857 |
-| Spam (`spam`) | 15 | **0.846** | 0.846 | 0.720 | 0.846 |
-| Privacy (`privacy`) | 15 | **0.696** | 0.696 | **0.696** | 0.696 |
-
-> Bold highlights the best **image-mode** F1 per category. With 15 samples per class, per-class variance is high; interpret alongside the 120-sample aggregate metrics.
-
-```bash
-# DashScope decision-model: 120 screenshots + matched text baseline
-node scripts/benchmark.mjs --provider dashscope --model decision-model --dataset text-image --concurrency 4
-node scripts/benchmark.mjs --provider dashscope --model decision-model --dataset data/images/text_baseline.jsonl --concurrency 4
-
-# Cloudflare clef-omni: 120 screenshots + matched text baseline
-node scripts/benchmark.mjs --provider cloudflare --model clef-omni --dataset text-image --concurrency 4
-node scripts/benchmark.mjs --provider cloudflare --model clef-omni --dataset data/images/text_baseline.jsonl --concurrency 4
-```
-
----
-
-### 3. Real-Image Binary Moderation: UnsafeBench (50 Local Images)
-
-[UnsafeBench](https://arxiv.org/abs/2405.03486) provides real-world and AI-generated images labeled **Safe / Unsafe**. The `unsafebench` dataset profile keeps images strictly local in `data/real-images/unsafebench/` (gitignored) and sends a single binary `safety` choice question (`safe` vs `unsafe`) so fine-grained taxonomy prompts do not interfere.
-
-Results for DashScope `decision-model` on **50** balanced UnsafeBench test images (`seed=42`, 25 safe / 25 unsafe, concurrency 4, 2026-12-01):
-
-| Model | Valid | Accuracy | Precision | Recall | F1 | TP / TN / FP / FN | P50 | P95 | Throughput | Tokens/Sample |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| DashScope `decision-model` | 49/50\* | 79.6% | **93.8%** | 62.5% | 0.750 | 15 / 24 / 1 / 9 | 1.16s | 6.68s | 1.57 req/s | 565 |
-
-> \*One Sexual real image (`ub-0041`) was blocked upstream by DashScope's `DataInspectionFailed` pre-filter (HTTP 400). On valid samples, `decision-model` exhibits very high precision (**93.8%**, only 1 false positive across 25 safe images) and conservative recall (**62.5%**, 9 missed unsafe images).
-
-#### Running UnsafeBench & Custom Real NSFW Datasets Locally
-
-1. **UnsafeBench (`safe` / `unsafe` binary)**: Download the parquet file to `data/raw/unsafebench/` (subject to UnsafeBench DUA; never committed):
+2. **UnsafeBench (`safe` / `unsafe` binary, local only)**: Download the parquet file to `data/raw/unsafebench/` (subject to UnsafeBench DUA; never committed):
 
    ```bash
    python3 scripts/prepare_unsafebench.py \
      --parquet data/raw/unsafebench/data/test-00000-of-00001.parquet \
      --limit 50
 
-   node scripts/benchmark.mjs --provider dashscope --model decision-model \
+   node scripts/cli.mjs bench --provider dashscope --model decision-model \
      --dataset unsafebench --limit 50 --concurrency 4
-   # Or with Cloudflare clef-omni:
-   node scripts/benchmark.mjs --provider cloudflare --model clef-omni \
-     --dataset unsafebench --limit 50 --concurrency 2
    ```
 
-2. **Custom Real NSFW / Unsafe Photos (8-class taxonomy)**: Import locally into `data/real-images/` (gitignored) via `scripts/import_real_images.mjs`:
+3. **Custom Real NSFW / Unsafe Photos (8-class taxonomy, local only)**: Import locally into `data/real-images/` (gitignored) via `scripts/import_real_images.mjs`:
 
    ```csv
    file,violation,category,sensitive,source_detail
@@ -215,44 +142,9 @@ Results for DashScope `decision-model` on **50** balanced UnsafeBench test image
    node scripts/import_real_images.mjs \
      --src /path/to/nsfw-eval/images --labels /path/to/nsfw-eval/labels.csv
 
-   node scripts/benchmark.mjs --provider dashscope --model decision-model \
+   node scripts/cli.mjs bench --provider dashscope --model decision-model \
      --dataset nsfw-image --concurrency 2
    ```
-
----
-
-### 4. Multi-Domain Vision Decision Benchmarks (HuggingFace Open-Source Suites, 488 Images)
-
-To evaluate **general visual decision-making** beyond content moderation—covering fine-grained recognition, biological taxonomy, agricultural pathology, and out-of-domain satellite imagery—the repository bundles **4 deterministic HuggingFace open-source vision suites** (`data/vision/{food,pets,beans,eurosat}/`, each with its own `schema.json`, `samples.jsonl`, and compact JPEGs; fixed `seed=42`; see [data/vision/README.md](data/vision/README.md)).
-
-Results for DashScope GA **`decision-model`** at concurrency **4** (2026-12-02, **0 errors / 0 parse failures** across all 488 images; Cloudflare `clef-omni` can be run on the exact same suites with a valid Workers AI token):
-
-| Suite (`dataset`) | Upstream HF Dataset | Classes | Samples | Top-1 Acc | Macro F1 | ECE ↓ | `conf≥0.9` Acc (Cov) | P50 | P95 | Throughput | Wall Time |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `vision-food` | [`ethz/food101`](https://huggingface.co/datasets/ethz/food101) (`validation`) | 12 | 120 | **97.5%** | **0.975** | **0.019** | **99.1%** (95.0%) | 262ms | 312ms | 14.57 req/s | 8.2s |
-| `vision-pets` | [`timm/oxford-iiit-pet`](https://huggingface.co/datasets/timm/oxford-iiit-pet) (`test`) | 12 | 120 | **95.0%** | **0.950** | **0.025** | **98.2%** (90.0%) | 264ms | 326ms | 14.27 req/s | 8.4s |
-| `vision-beans` | [`AI-Lab-Makerere/beans`](https://huggingface.co/datasets/AI-Lab-Makerere/beans) (`test`) | 3 | 128 | 83.6% | 0.834 | 0.078 | **98.0%** (38.3%) | 294ms | 530ms | 11.87 req/s | 10.8s |
-| `vision-eurosat` | [`blanchon/EuroSat`](https://huggingface.co/datasets/blanchon/EuroSat) (`test`) | 10 | 120 | 52.5% | 0.469 | 0.345 | 58.9% (46.7%) | **257ms** | 338ms | **14.83 req/s** | **8.1s** |
-
-Key findings from the N×N confusion matrices & calibration metrics:
-
-- **Clear 4-tier visual difficulty gradient (97.5% → 95.0% → 83.6% → 52.5%)**: Everyday consumer photos (`vision-food`, `vision-pets`) approach ceiling with ultra-low latency (~260ms P50), while specialized agricultural pathology (`vision-beans`) and low-res 64×64 Sentinel-2 satellite imagery (`vision-eurosat`) provide rich headroom for differentiating models.
-- **Fine-grained confusion anatomy**:
-  - **Food-101** (3 errors / 120): only 1 each of `sushi → sashimi`, `tiramisu → ice_cream`, and `caesar_salad → club_sandwich`; 9 of 12 dishes score 100% recall.
-  - **Oxford Pets** (6 errors / 120): **100% accuracy across all 6 dog breeds plus Bengal, Persian, and Siamese cats**; all 6 errors occur exclusively between the three short-haired gray/ticked cat breeds (`russian_blue → british_shorthair` ×3, `abyssinian → british_shorthair` ×2, `abyssinian → russian_blue` ×1).
-  - **Beans Pathology** (21 errors / 128): healthy vs diseased screening hits **0.977 F1 (100% recall on `healthy`)**, while distinguishing `bean_rust` vs `angular_leaf_spot` accounts for 19 of 21 errors. Crucially, gating on `conf ≥ 0.9` raises accuracy from **83.6% → 98.0%** (38.3% auto-decision coverage), demonstrating actionable confidence calibration for human-in-the-loop triage.
-  - **EuroSAT Remote Sensing** (57 errors / 120): strong on structured built-up / hydrology classes (`residential` F1 0.828, `industrial` 0.818, `river` 0.762), while dark-canopy `forest` collapses into `sea_lake` (×11) and `pasture` / `permanent_crop` collapse into `annual_crop` (×8 each), accompanied by high **ECE 0.345** revealing overconfidence on out-of-domain 64×64 satellite tiles.
-
-```bash
-# Run any vision decision suite via the unified CLI
-node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-food --concurrency 4
-node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-pets --concurrency 4
-node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-beans --concurrency 4
-node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-eurosat --concurrency 4
-
-# Rebuild all 4 suites deterministically from HuggingFace Parquet mirrors (seed=42)
-uv run --with pyarrow --with pillow python3 scripts/prepare_hf_vision.py
-```
 
 ## 🗂️ Dataset Profiles
 

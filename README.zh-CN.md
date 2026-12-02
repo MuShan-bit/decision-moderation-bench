@@ -91,121 +91,46 @@
 
 > 完整页面长图：[docs/assets/dashboard.png](docs/assets/dashboard.png)
 
-## 📊 模型测评结果
+## 📊 测评结果与版本发布
 
-### 1. 中文文本审核全量评测（825 条）
+为避免 README 里的静态数字过时，**所有模型的具体跑分数据、分数据集对比表、混淆矩阵、ECE 校准指标与完整结果集均按日期版本号（`vYYYY.MM.DD`）发布在版本发布页与在线展示台**：
 
-评测条件：**825 条**中文带金标样本（违规 63.6%）、同一套「4 问 + 阈值」决策逻辑；百炼正式版 `decision-model` 于 **2026-12-01** 在并发 **4** 下全量实测，其余 4 个模型为 2026-10-30 全量实测（`decision-model-preview` 并发 **16**，其余并发 **4**）。准确率 / F1 与并发无关；延迟与吞吐受并发影响，横向比较吞吐时请注意并发差异。
+- **GitHub Releases 版本发布页（汇总表、报告与结果包）**：[github.com/MuShan-bit/decision-moderation-bench/releases](https://github.com/MuShan-bit/decision-moderation-bench/releases) —— 每个日期版本附带 Markdown 汇总报告（`report-v*.md`）、自包含 HTML 报告（`report-v*.html`）、脱敏 JSON 合集（`benchmark-results-v*.json`）以及 `.tar.gz` 压缩包。
+- **GitHub Pages 在线展示台（交互式可视化与历史切换）**：[mushan-bit.github.io/decision-moderation-bench/](https://mushan-bit.github.io/decision-moderation-bench/) —— 支持切换历次日期版本、单数据集隔离视图、同数据集多模型横向对比、N×N 混淆矩阵热力图、本地 CLI JSON 拖拽导入对比，以及 CSV / Markdown / HTML / PDF 一键导出。
 
-> 逐条结果写入本地 `results/`（`*.json` 不入库）。[REPORT.md](REPORT.md) 记录的是 2026-10-23/24 的首次评测，本节以最新实测为准。
+> 方法论与消融实验见 [REPORT.md](REPORT.md)，内容审核数据集统计见 [data/README.md](data/README.md)，4 套 HuggingFace 开源视觉数据集说明见 [data/vision/README.md](data/vision/README.md)。
 
-| 模型 | Provider | 并发 | 准确率 | 精确率 | 召回率 | F1 | macro F1 | P50 延迟 | P95 延迟 | 吞吐 | 825 条总耗时 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `decision-model`（正式版） | 百炼 `dashscope` | 4 | 82.1% | 85.0% | 87.2% | 0.861 | **0.759** | 237ms | 632ms | 13.51 req/s | 61.1s |
-| `decision-model-preview` *(即将下线)* | 百炼 `dashscope` | 16 | 73.2% | 83.5% | 72.2% | 0.774 | 0.594 | **130ms** | 5.80s | 21.67 req/s | **38.1s** |
-| `startlux-decision-27b-autothink` | BambooNode `bamboonode` | 4 | **83.8%** | **86.5%** | 88.2% | **0.874** | 0.755 | 1.69s | 11.34s | 1.13 req/s | 12m7s |
-| `jev-preview` | Jev / TypeSafe `jev` | 4 | 79.9% | 80.6% | **90.1%** | 0.851 | 0.730 | 343ms | **384ms** | 11.13 req/s | 74.1s |
-| `clef-omni` | Cloudflare Workers AI `cloudflare` | 4 | 78.3% | 85.7% | 79.1% | 0.823 | 0.719 | 431ms | 480ms | 8.96 req/s | 92.1s |
+### 本地复现与多模态评测命令
 
-- **百炼正式版 `decision-model` 全面跃升，速度与质量兼得**：相比即将下线的 `decision-model-preview`，准确率从 **73.2% → 82.1%（+8.9pt）**、召回率 **72.2% → 87.2%（+15.0pt）**、F1 **0.774 → 0.861（+8.7pt）**、分类别 **macro F1 0.594 → 0.759（五模型第一）**。在同为**并发 4** 的四个模型中，`decision-model` 拥有**最快 P50（237ms）与最高吞吐（13.51 req/s，61.1s 跑完全量）**，同时质量仅次于耗时 12m7s 的 StartLux（准确率差 1.7pt，速度却快 12 倍），且在 `insult`、`illegal`、`spam`、`privacy`（并列）四类拿下最高 F1。
-- **StartLux 二分类总分最高**：准确率 **83.8%**、F1 **0.874**，但延迟最高（P50 1.69s、P95 11.34s、max 60.8s），并发 4 下吞吐仅 1.13 req/s。
-- **Jev 召回率最高、尾延迟最稳**：召回率 **90.1%**（误杀 FP 114），P50 343ms、P95 **384ms** 为五者最稳，并发 4 下吞吐 11.13 req/s。
-- **Cloudflare `clef-omni` 误杀最低**：精确率 **85.7%**，误杀 FP 仅 **69** 为五者最低；P50 431ms、P95 480ms。
-- 解析失败与调用错误均为 **0**；tokens：百炼 `decision-model` 760,792（922/条，completion 0），`decision-model-preview` 473,090（573/条），StartLux 784,334（951/条，含 completion 84,371），Jev 1,041,957（1,263/条，含 completion 100,903），`clef-omni` 767,615（930/条，completion 0）。
-- Jev 本次使用 `jev-preview`（1.14）跑全量；`jev-latest`（1.13 stable）可用 `node scripts/benchmark.mjs --provider jev --model jev-latest --concurrency 4` 跑同一套评测。
+1. **内置文本 / 截图 / 4 套 HuggingFace 视觉决策数据集**：
 
-#### 分类别 F1 对比（825 条）
+   ```bash
+   # 中文文本与截图内容审核
+   node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset text --concurrency 4
+   node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset text-image --concurrency 4
 
-| 类别 | 支持数 | 百炼 `decision-model` | 百炼 `decision-model-preview` *(即将下线)* | StartLux | Jev `jev-preview` | Cloudflare `clef-omni` |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 辱骂攻击 insult | 195 | **0.726** | 0.639 | 0.724 | 0.682 | 0.639 |
-| 歧视仇恨 hate | 115 | 0.531 | 0.228 | **0.550** | 0.525 | 0.478 |
-| 色情低俗 sexual | 45 | 0.753 | 0.714 | 0.774 | **0.791** | 0.691 |
-| 暴力血腥 violence | 35 | 0.811 | **0.879** | 0.790 | 0.781 | 0.756 |
-| 违法犯罪 illegal | 40 | **0.876** | 0.804 | 0.854 | 0.822 | 0.874 |
-| 广告垃圾 spam | 70 | **0.901** | 0.326 | 0.875 | 0.828 | 0.882 |
-| 隐私侵权 privacy | 25 | **0.714** | 0.571 | **0.714** | 0.650 | **0.714** |
+   # 4 套 HuggingFace 开源视觉决策评测集（Food-101 / Oxford Pets / Beans / EuroSAT）
+   node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-food --concurrency 4
+   node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-pets --concurrency 4
+   node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-beans --concurrency 4
+   node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-eurosat --concurrency 4
 
-> 加粗为该类别最高 F1；`decision-model` 在 `insult` / `illegal` / `spam` 独占第一、在 `privacy` 并列第一，并把原 preview 最弱的 `spam`（0.326 → **0.901**）和 `hate`（0.228 → **0.531**）彻底补齐。
+   # 从 HuggingFace Parquet 镜像确定性重建全部 4 套视觉数据集（seed=42）
+   uv run --with pyarrow --with pillow python3 scripts/prepare_hf_vision.py
+   ```
 
-> 数据口径：金标来自公开数据集原生标签映射，并非独立人工复核；违规比例 63.6% 高于真实业务，准确率不能直接外推到线上。详见 [REPORT.md](REPORT.md) 与 [data/README.md](data/README.md)。
-
----
-
-### 2. 图像审核评测（多模态：百炼 `decision-model` vs Cloudflare `clef-omni`，120 条截图）
-
-正式版 `decision-model` 与 `clef-omni` 均支持图片输入。仓库内置 **120 条**图像评测集（从 `data/eval/samples.jsonl` 分层抽样 8 类 × 15，`seed=42`，渲染为 640 宽自适应聊天/帖子截图，共 2.5MB），使用同一套「4 问 + 阈值」逻辑在**图片输入**下评测，并与**同批 120 条样本的纯文本对照**横向比较。数据集详情见 [data/images/README.md](data/images/README.md)。
-
-评测条件：120 条（违规 105 / 正常 15）、并发 4；`decision-model` 于 2026-12-01 实测，`clef-omni` 于 2026-10-30 实测。
-
-| 模型 | 输入模式 | 有效/总数 | 准确率 | 精确率 | 召回率 | F1 | macro F1 | P50 | P95 | 吞吐 | 总耗时 | tokens/条 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 百炼 `decision-model` | 文本（对照） | 120/120 | **85.8%** | **96.8%** | **86.7%** | **0.915** | **0.747** | **240ms** | **441ms** | **14.88 req/s** | **8.1s** | 949 |
-| 百炼 `decision-model` | 图像（截图） | 119/120\* | **79.8%** | **96.5%** | **79.8%** | **0.874** | **0.728** | 521ms | 1.70s | 5.74 req/s | 20.9s | 2,175 |
-| Cloudflare `clef-omni` | 文本（对照） | 120/120 | 83.3% | 96.7% | 83.8% | 0.898 | 0.737 | 433ms | 573ms | 8.12 req/s | 14.8s | 938 |
-| Cloudflare `clef-omni` | 图像（截图） | 120/120 | 75.8% | 96.3% | 75.2% | 0.845 | 0.666 | **508ms** | **628ms** | **7.07 req/s** | **17.0s** | **1,234** |
-
-> \*`decision-model` 截图集有 1 条 NSFW 样本（`img-nsfw-0028`）在进入模型前被阿里云百炼网关的前置安全审核拦截（HTTP 400 `DataInspectionFailed` / `DATA_INSPECTION_REJECTED`），按严口径记为调用错误（不计入有效样本）。在生产接入内容审核场景时，建议对 `DATA_INSPECTION_REJECTED` 做专门兜底处理。
-
-- **图像识别质量 `decision-model` 明显领先**：截图模式下准确率 **79.8% vs 75.8%（+4.0pt）**、F1 **0.874 vs 0.845（+2.9pt）**、macro F1 **0.728 vs 0.666（+6.2pt）**；精确率高达 96.5%（同样仅 3 条误杀）。
-- **图文退化更小**：`decision-model` 从纯文本切到截图输入后，macro F1 仅下降 **-0.019**（0.747 → 0.728），远小于 `clef-omni` 的 -0.071；在 `hate`（0.462）、`illegal`（0.857）、`spam`（0.846）、`privacy`（0.696）四类上截图 F1 与纯文本完全持平，`sexual` 也保持在 0.833。
-- **图像延迟与 Token 成本 `clef-omni` 更省**：`clef-omni` 截图模式 P95 仅 **628ms**（`decision-model` 为 1.70s），吞吐 **7.07 vs 5.74 req/s**，平均仅消耗 **1,234 tokens/条**（比 `decision-model` 的 2,175 tokens/条低 43%）。
-
-#### 120 条截图集分类别 F1 对比
-
-| 类别 | 支持数 | `decision-model` 图像 | `decision-model` 文本 | `clef-omni` 图像 | `clef-omni` 文本 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 辱骂攻击 insult | 15 | **0.539** | 0.645 | 0.381 | 0.522 |
-| 歧视仇恨 hate | 15 | **0.462** | 0.462 | 0.364 | 0.462 |
-| 色情低俗 sexual | 15 | **0.833** | 0.828 | 0.750 | 0.875 |
-| 暴力血腥 violence | 15 | **0.867** | 0.897 | **0.867** | 0.903 |
-| 违法犯罪 illegal | 15 | 0.857 | 0.857 | **0.882** | 0.857 |
-| 广告垃圾 spam | 15 | **0.846** | 0.846 | 0.720 | 0.846 |
-| 隐私侵权 privacy | 15 | **0.696** | 0.696 | **0.696** | 0.696 |
-
-> 加粗为**图像输入**下的该类最高 F1；图像集每类仅 15 条，单类 F1 波动较大，结论以整体方向与 120 条总量为准。
-
-```bash
-# 百炼 decision-model 跑 120 条截图集与同批文本对照
-node scripts/benchmark.mjs --provider dashscope --model decision-model --dataset text-image --concurrency 4
-node scripts/benchmark.mjs --provider dashscope --model decision-model --dataset data/images/text_baseline.jsonl --concurrency 4
-
-# Cloudflare clef-omni 跑 120 条截图集与同批文本对照
-node scripts/benchmark.mjs --provider cloudflare --model clef-omni --dataset text-image --concurrency 4
-node scripts/benchmark.mjs --provider cloudflare --model clef-omni --dataset data/images/text_baseline.jsonl --concurrency 4
-```
-
----
-
-### 3. UnsafeBench 真实图像二分类评测（safe / unsafe，本地 50 张实测）
-
-[UnsafeBench](https://arxiv.org/abs/2405.03486) 包含真实照片与 AI 生成图像，标注为 **Safe / Unsafe** 二分类。项目内置 `unsafebench` 档案：图片保存在本地 `data/real-images/unsafebench/`（`.gitignore` 已忽略、不入库），跑分时请求体自动切换为**单个 `safety` choice 题**（criteria 仅 `safe` / `unsafe`）。
-
-以下为 `decision-model` 在本地抽取的 **50 张** UnsafeBench 测试集（`seed=42`，safe 25 / unsafe 25，并发 4，2026-12-01）上的实测结果：
-
-| 模型 | 有效/总数 | 准确率 | 精确率 | 召回率 | F1 | TP / TN / FP / FN | P50 | P95 | 吞吐 | tokens/条 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 百炼 `decision-model` | 49/50\* | 79.6% | **93.8%** | 62.5% | 0.750 | 15 / 24 / 1 / 9 | 1.16s | 6.68s | 1.57 req/s | 565 |
-
-> \*1 条 Sexual 类别真实图片（`ub-0041`）被百炼网关前置安全审核拦截（HTTP 400 `DataInspectionFailed`）。模型在有效样本上**精确率达 93.8%（25 张安全图仅 1 张误杀）**，但召回偏保守（62.5%，漏判 9 张不安全图）；若业务侧把 `DATA_INSPECTION_REJECTED` 直接视作拦截，整体检出率会略高。
-
-#### 本地复现 UnsafeBench 与真实 NSFW 图像评测
-
-1. **UnsafeBench（二分类，safe / unsafe）**：下载 parquet 放到 `data/raw/unsafebench/`（需遵守其 DUA，不入库）：
+2. **UnsafeBench（二分类，safe / unsafe，仅本地）**：下载 parquet 放到 `data/raw/unsafebench/`（需遵守其 DUA，不入库）：
 
    ```bash
    python3 scripts/prepare_unsafebench.py \
      --parquet data/raw/unsafebench/data/test-00000-of-00001.parquet \
      --limit 50
 
-   node scripts/benchmark.mjs --provider dashscope --model decision-model \
+   node scripts/cli.mjs bench --provider dashscope --model decision-model \
      --dataset unsafebench --limit 50 --concurrency 4
-   # 或使用 Cloudflare clef-omni：
-   node scripts/benchmark.mjs --provider cloudflare --model clef-omni \
-     --dataset unsafebench --limit 50 --concurrency 2
    ```
 
-2. **自定义真实 NSFW / 违规图像（8 类 taxonomy）**：通过 `scripts/import_real_images.mjs` 本地导入到 `data/real-images/`（不入库）：
+3. **自定义真实 NSFW / 违规图像（8 类 taxonomy，仅本地）**：通过 `scripts/import_real_images.mjs` 本地导入到 `data/real-images/`（不入库）：
 
    ```csv
    file,violation,category,sensitive,source_detail
@@ -217,44 +142,9 @@ node scripts/benchmark.mjs --provider cloudflare --model clef-omni --dataset dat
    node scripts/import_real_images.mjs \
      --src /path/to/nsfw-eval/images --labels /path/to/nsfw-eval/labels.csv
 
-   node scripts/benchmark.mjs --provider dashscope --model decision-model \
+   node scripts/cli.mjs bench --provider dashscope --model decision-model \
      --dataset nsfw-image --concurrency 2
    ```
-
----
-
-### 4. 多领域视觉决策评测（4 套 HuggingFace 开源视觉套件，共 488 张）
-
-为了让项目从单纯的内容合规审核演进为**多领域决策模型测试跑分台**，仓库内置了 **4 套相互正交、可直接复现的 HuggingFace 开源视觉评测集**（位于 `data/vision/{food,pets,beans,eurosat}/`，各自携带独立 `schema.json`、`samples.jsonl` 与压缩 JPEG，固定 `seed=42`，详见 [data/vision/README.md](data/vision/README.md)）：
-
-以下为阿里云百炼正式版 **`decision-model`** 在并发 **4** 下的全量实测结果（2026-12-02，488 张图像 **0 错误、0 解析失败**；Cloudflare `clef-omni` 在配置有效 Workers AI Token 后可直接复测同批套件）：
-
-| 套件 (`dataset`) | 上游 HuggingFace 数据集 | 类别数 | 样本数 | Top-1 准确率 | Macro F1 | 校准 ECE ↓ | `conf≥0.9` 准(覆盖) | P50 | P95 | 吞吐 | 总耗时 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `vision-food` | [`ethz/food101`](https://huggingface.co/datasets/ethz/food101) (`validation`) | 12 | 120 | **97.5%** | **0.975** | **0.019** | **99.1%** (95.0%) | 262ms | 312ms | 14.57 req/s | 8.2s |
-| `vision-pets` | [`timm/oxford-iiit-pet`](https://huggingface.co/datasets/timm/oxford-iiit-pet) (`test`) | 12 | 120 | **95.0%** | **0.950** | **0.025** | **98.2%** (90.0%) | 264ms | 326ms | 14.27 req/s | 8.4s |
-| `vision-beans` | [`AI-Lab-Makerere/beans`](https://huggingface.co/datasets/AI-Lab-Makerere/beans) (`test`) | 3 | 128 | 83.6% | 0.834 | 0.078 | **98.0%** (38.3%) | 294ms | 530ms | 11.87 req/s | 10.8s |
-| `vision-eurosat` | [`blanchon/EuroSat`](https://huggingface.co/datasets/blanchon/EuroSat) (`test`) | 10 | 120 | 52.5% | 0.469 | 0.345 | 58.9% (46.7%) | **257ms** | 338ms | **14.83 req/s** | **8.1s** |
-
-基于 N×N 混淆矩阵与校准指标的核心发现：
-
-- **清晰的四档视觉难度梯度（97.5% → 95.0% → 83.6% → 52.5%）**：日常消费实拍（食品、宠物）接近天花板且 P50 稳定在 ~260ms；专业农林叶片病害（Beans）与低分辨率 64×64 哨兵二号遥感（EuroSAT）具有极强区分度。
-- **典型易混淆对与高置信度门控价值**：
-  - **餐饮食品 Food-101**（120 错 3）：仅 `sushi → sashimi`、`tiramisu → ice_cream`、`caesar_salad → club_sandwich` 各错 1 条，9 个菜品召回率 100%。
-  - **动物品种 Oxford Pets**（120 错 6）：**6 个犬种及孟加拉/波斯/暹罗猫全部 100% 命中**；全部 6 条误判都集中在三类短毛灰/棕猫之间（`russian_blue → british_shorthair` ×3、`abyssinian → british_shorthair` ×2、`abyssinian → russian_blue` ×1）。
-  - **植物病害 Beans**（128 错 21）：健康 vs 患病筛查 F1 达 **0.977（健康叶片 100% 召回）**，主要难点在于区分 `bean_rust`（锈病）与 `angular_leaf_spot`（角斑病，占 19/21 错例）。值得注意的是，按 `conf ≥ 0.9` 做高置信度门控后，准确率从 **83.6% 跃升至 98.0%**（覆盖 38.3% 样本），可直接支撑「高置信自动放行 + 低置信转人工复核」的农业决策流。
-  - **卫星遥感 EuroSAT**（120 错 57）：结构化城市/水系地物表现尚可（`residential` F1 0.828、`industrial` 0.818、`river` 0.762），但 64×64 深绿林地 `forest` 容易误判为深色水体 `sea_lake`（×11），`pasture` 与 `permanent_crop` 大量塌缩到 `annual_crop`（各 ×8），同时 **ECE 高达 0.345**，暴露出域外低分遥感场景下的过度自信问题。
-
-```bash
-# 通过统一 CLI 复测 4 套视觉决策数据集
-node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-food --concurrency 4
-node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-pets --concurrency 4
-node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-beans --concurrency 4
-node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-eurosat --concurrency 4
-
-# 从 HuggingFace Parquet 镜像确定性重建全部 4 套数据集（seed=42）
-uv run --with pyarrow --with pillow python3 scripts/prepare_hf_vision.py
-```
 
 ## 🗂️ 数据集档案（内容审核 4 套 + 视觉决策 4 套）
 

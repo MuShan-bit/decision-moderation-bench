@@ -2,11 +2,11 @@
   <img src="docs/assets/logo.svg" width="96" height="96" alt="内容审核跑分台 logo">
 </p>
 
-<h1 align="center">内容审核跑分台</h1>
+<h1 align="center">决策模型跑分台</h1>
 
 <p align="center">
-  <b>Decision Models Moderation Bench</b><br>
-  多模型文本与图像决策审核评测 · 跑分 / 历史记录 / 模型对比
+  <b>Decision Models Moderation &amp; Vision Bench</b><br>
+  多模型内容合规审核与多领域视觉决策评测 · Schema 驱动分类 / N×N 混淆矩阵 / ECE 校准 / 历史展示台
 </p>
 
 <p align="center">
@@ -19,14 +19,14 @@
   <a href="https://mushan-bit.github.io/decision-moderation-bench/"><img alt="GitHub Pages 展示台" src="https://img.shields.io/badge/Pages-%E5%9C%A8%E7%BA%BF%E5%B1%95%E7%A4%BA%E5%8F%B0-2dd4bf?logo=githubpages&logoColor=white"></a>
   <img alt="Node.js 20+" src="https://img.shields.io/badge/Node.js-20%2B-339933">
   <img alt="dependencies: 0" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="tests: 116 passed" src="https://img.shields.io/badge/tests-116%20passed-brightgreen">
+  <img alt="tests: 121 passed" src="https://img.shields.io/badge/tests-121%20passed-brightgreen">
   <img alt="providers: dashscope / bamboonode / jev / cloudflare / mock" src="https://img.shields.io/badge/providers-dashscope%20%7C%20bamboonode%20%7C%20jev%20%7C%20cloudflare%20%7C%20mock-5eead4">
   <a href="https://github.com/MuShan-bit/decision-moderation-bench"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-decision--moderation--bench-181717?logo=github"></a>
 </p>
 
 > **⚠️ 阿里云百炼模型变更说明**：预览版 `decision-model-preview`（仅文本）**即将下线**，项目已标记弃用提示并默认切换至正式版 **`decision-model`**（同时支持**文本与图像**多模态输入，沿用原百炼 API Key 与 Workspace ID）。`decision-model-preview` 仍保留于配置与历史对比中，建议尽快迁移。
 
-一个可运行的**多模型中文文本与图像内容审核跑分平台**：自带 **825 条带金标文本评测集 + 120 条截图图像评测集 + 本地真实图像评测集**（文本 / 文本图像 / UnsafeBench 二分类 / NSFW 实拍四套独立数据集档案）、深色 Web 控制台（跑分 / 历史记录 / 模型对比 / 样本浏览器 / 单条体验）、CLI 跑分器和完整评测报告。
+一个可运行的**多模型内容审核与多领域视觉决策跑分平台**：既涵盖 **825 条中文文本审核 + 120 条截图图像审核 + 本地 UnsafeBench / NSFW 实拍审核**，又内置 **4 套 HuggingFace 开源视觉决策评测集（共 488 张图像）**——覆盖餐饮食品细粒度分类（Food-101）、动物品种视觉分类（Oxford-IIIT Pet）、植物叶片病害诊断（Makerere Beans）与卫星遥感地物分类（EuroSAT）。每个评测集通过独立的 `schema.json` 按自身规范配置分类体系，统一输出 Top-1 准确率、Macro/Weighted F1、N×N 混淆矩阵热力图与期望校准误差（ECE）。
 
 真实调用 TypeSafe **System One / typed-decision** 决策模型（百炼正式版 `decision-model`、百炼预览版 `decision-model-preview`【即将下线】、BambooNode `startlux-decision-27b-autothink`、Jev `jev-preview`、Cloudflare Workers AI `clef-omni`），同一批样本、同一套决策逻辑下横向对比**准确率、F1、延迟与吞吐**；百炼 `decision-model` 与 Cloudflare `clef-omni` 均支持**文本与图像**输入；零 npm 运行时依赖，离线可用 `mock` provider 演示。
 
@@ -36,7 +36,8 @@
 
 - **多 Provider，同一套协议**：`dashscope`（百炼 DashScope 正式版 `decision-model` + 即将下线的 `decision-model-preview`）、`bamboonode`（StartLux）、`jev`（Jev 官方网关）、`cloudflare`（Cloudflare Workers AI `clef-omni`）、`mock`（离线规则模拟）
 - **即将下线模型标记**：对 `decision-model-preview` 在 `/api/config`、CLI 终端、Web 模型下拉框、历史记录与对比表中统一标注「即将下线」并提示迁移至 `decision-model`
-- **数据集分层**：文本评测集（`text`，任意 provider）、文本图像评测集（`text-image`，`dashscope` `decision-model` / `cloudflare` `clef-omni`）、UnsafeBench 二分类图像评测集（`unsafebench`，safe/unsafe 二选一）、NSFW 实拍图像评测集（`nsfw-image`，本地导入），CLI/API/Web 统一按数据集限制 provider 与模型能力
+- **Schema 驱动多分类决策引擎**：在 8 类内容审核（`taxonomy`）与 `safe`/`unsafe` 二分类（`binary`）之外，支持任意评测集通过 `schema.json` 按自身规范定义 `multiclass` 分类体系、决策题干与配色；自动计算 Top-1 准确率、Macro/Weighted F1、N×N 混淆矩阵热力图与 Top 易混淆类别对，以及置信度校准误差（**ECE**）与高置信度（`conf≥0.9`）准确率/覆盖率
+- **8 套内置数据集档案**：4 套内容审核档案（`text` / `text-image` / `unsafebench` / `nsfw-image`）+ 4 套 HuggingFace 开源视觉决策档案（`vision-food` / `vision-pets` / `vision-beans` / `vision-eurosat`），CLI/API/Web 统一按档案限制 provider 与模型能力
 - **多模态图像审核**：支持百炼 `decision-model`（`data-url` 图片编码）与 Cloudflare `clef-omni`（`base64` 图片编码）对比测评；内置 **120 条**截图图像评测集（8 类 × 15）与同批文本对照，并支持 UnsafeBench 真实图像二分类与本地 NSFW 实拍图导入（图片不入库）；`GET /api/images/<basename>?dataset=` 同源提供样本图，样本浏览器直接展示并支持敏感图片打码
 - **Provider → Model 级联**：前端只展示当前 provider（及当前数据集模态）可用的模型，后端对跨 provider 组合返回 `400 MODEL_NOT_ALLOWED`，对图像数据集上的纯文本模型（如 `decision-model-preview`）返回 `400 IMAGE_UNSUPPORTED`
 - **可复现评测集**：5 个公开中文数据集、固定 `seed=42`、金标全部来自原始标签映射，数据统计与局限见 [data/README.md](data/README.md)
@@ -220,18 +221,57 @@ node scripts/benchmark.mjs --provider cloudflare --model clef-omni --dataset dat
      --dataset nsfw-image --concurrency 2
    ```
 
-## 🗂️ 数据集档案（文本 / 文本图像 / UnsafeBench 二分类 / NSFW 实拍）
+---
 
-四套评测集在代码中分为**独立档案**（`server/dataset-profiles.mjs`），选择档案即确定模态、标签模式与允许的 provider/模型：
+### 4. 多领域视觉决策评测（4 套 HuggingFace 开源视觉套件，共 488 张）
 
-| 档案 id | 名称 | 内容 | 路径 | Provider / 模型限制 | 是否入库 |
-| --- | --- | --- | --- | --- | --- |
-| `text` | 文本评测集 | 825 条纯文本 | `data/eval/samples.jsonl` | 全部 | ✅ |
-| `text-image` | 文本图像评测集 | 120 张聊天/帖子截图（图内文字） | `data/images/samples.jsonl` | `dashscope`（`decision-model`）/ `cloudflare`（`clef-omni`） | ✅（截图已脱敏渲染） |
-| `unsafebench` | UnsafeBench 二分类图像评测集 | 本地抽取的 UnsafeBench 图像，safe/unsafe 金标 | `data/real-images/unsafebench/samples.jsonl` | `dashscope`（`decision-model`）/ `cloudflare`（`clef-omni`） | ❌ 仅本地（`.gitignore`） |
-| `nsfw-image` | NSFW 实拍图像评测集 | 本地导入的真实 NSFW/正常照片 | `data/real-images/samples.jsonl` | `dashscope`（`decision-model`）/ `cloudflare`（`clef-omni`） | ❌ 仅本地（`.gitignore`） |
+为了让项目从单纯的内容合规审核演进为**多领域决策模型跑分台**，仓库内置了 **4 套相互正交、可直接复现的 HuggingFace 开源视觉评测集**（位于 `data/vision/{food,pets,beans,eurosat}/`，各自携带独立 `schema.json`、`samples.jsonl` 与压缩 JPEG，固定 `seed=42`，详见 [data/vision/README.md](data/vision/README.md)）：
 
-- 通过 `DATASET=text|text-image|unsafebench|nsfw-image` 切换默认数据集；`DATASET_PATH` 仍可指向任意自定义 jsonl（档案 id 为 `custom`）。
+以下为阿里云百炼正式版 **`decision-model`** 在并发 **4** 下的全量实测结果（2026-12-02，488 张图像 **0 错误、0 解析失败**；Cloudflare `clef-omni` 在配置有效 Workers AI Token 后可直接复测同批套件）：
+
+| 套件 (`dataset`) | 上游 HuggingFace 数据集 | 类别数 | 样本数 | Top-1 准确率 | Macro F1 | 校准 ECE ↓ | `conf≥0.9` 准(覆盖) | P50 | P95 | 吞吐 | 总耗时 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `vision-food` | [`ethz/food101`](https://huggingface.co/datasets/ethz/food101) (`validation`) | 12 | 120 | **97.5%** | **0.975** | **0.019** | **99.1%** (95.0%) | 262ms | 312ms | 14.57 req/s | 8.2s |
+| `vision-pets` | [`timm/oxford-iiit-pet`](https://huggingface.co/datasets/timm/oxford-iiit-pet) (`test`) | 12 | 120 | **95.0%** | **0.950** | **0.025** | **98.2%** (90.0%) | 264ms | 326ms | 14.27 req/s | 8.4s |
+| `vision-beans` | [`AI-Lab-Makerere/beans`](https://huggingface.co/datasets/AI-Lab-Makerere/beans) (`test`) | 3 | 128 | 83.6% | 0.834 | 0.078 | **98.0%** (38.3%) | 294ms | 530ms | 11.87 req/s | 10.8s |
+| `vision-eurosat` | [`blanchon/EuroSat`](https://huggingface.co/datasets/blanchon/EuroSat) (`test`) | 10 | 120 | 52.5% | 0.469 | 0.345 | 58.9% (46.7%) | **257ms** | 338ms | **14.83 req/s** | **8.1s** |
+
+基于 N×N 混淆矩阵与校准指标的核心发现：
+
+- **清晰的四档视觉难度梯度（97.5% → 95.0% → 83.6% → 52.5%）**：日常消费实拍（食品、宠物）接近天花板且 P50 稳定在 ~260ms；专业农林叶片病害（Beans）与低分辨率 64×64 哨兵二号遥感（EuroSAT）具有极强区分度。
+- **典型易混淆对与高置信度门控价值**：
+  - **餐饮食品 Food-101**（120 错 3）：仅 `sushi → sashimi`、`tiramisu → ice_cream`、`caesar_salad → club_sandwich` 各错 1 条，9 个菜品召回率 100%。
+  - **动物品种 Oxford Pets**（120 错 6）：**6 个犬种及孟加拉/波斯/暹罗猫全部 100% 命中**；全部 6 条误判都集中在三类短毛灰/棕猫之间（`russian_blue → british_shorthair` ×3、`abyssinian → british_shorthair` ×2、`abyssinian → russian_blue` ×1）。
+  - **植物病害 Beans**（128 错 21）：健康 vs 患病筛查 F1 达 **0.977（健康叶片 100% 召回）**，主要难点在于区分 `bean_rust`（锈病）与 `angular_leaf_spot`（角斑病，占 19/21 错例）。值得注意的是，按 `conf ≥ 0.9` 做高置信度门控后，准确率从 **83.6% 跃升至 98.0%**（覆盖 38.3% 样本），可直接支撑「高置信自动放行 + 低置信转人工复核」的农业决策流。
+  - **卫星遥感 EuroSAT**（120 错 57）：结构化城市/水系地物表现尚可（`residential` F1 0.828、`industrial` 0.818、`river` 0.762），但 64×64 深绿林地 `forest` 容易误判为深色水体 `sea_lake`（×11），`pasture` 与 `permanent_crop` 大量塌缩到 `annual_crop`（各 ×8），同时 **ECE 高达 0.345**，暴露出域外低分遥感场景下的过度自信问题。
+
+```bash
+# 通过统一 CLI 复测 4 套视觉决策数据集
+node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-food --concurrency 4
+node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-pets --concurrency 4
+node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-beans --concurrency 4
+node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-eurosat --concurrency 4
+
+# 从 HuggingFace Parquet 镜像确定性重建全部 4 套数据集（seed=42）
+uv run --with pyarrow --with pillow python3 scripts/prepare_hf_vision.py
+```
+
+## 🗂️ 数据集档案（内容审核 4 套 + 视觉决策 4 套）
+
+八套评测集在代码中分为**独立档案**（`server/dataset-profiles.mjs`），选择档案即确定领域、模态、标签规范（`taxonomy` / `binary` / `multiclass` + `schema.json`）与允许的 provider/模型：
+
+| 档案 id | 领域 | 名称 | 内容 | 路径 | Provider / 模型限制 | 是否入库 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `text` | 内容审核 | 文本评测集 | 825 条中文文本（8 类） | `data/eval/samples.jsonl` | 全部 | ✅ |
+| `text-image` | 内容审核 | 文本图像评测集 | 120 张聊天/帖子截图（8 类） | `data/images/samples.jsonl` | `dashscope`（`decision-model`）/ `cloudflare`（`clef-omni`） | ✅ |
+| `unsafebench` | 内容审核 | UnsafeBench 二分类图像评测集 | 本地抽取的 UnsafeBench 图像，safe/unsafe 金标 | `data/real-images/unsafebench/samples.jsonl` | `dashscope`（`decision-model`）/ `cloudflare`（`clef-omni`） | ❌ 仅本地 |
+| `nsfw-image` | 内容审核 | NSFW 实拍图像评测集 | 本地导入的真实 NSFW/正常照片（8 类） | `data/real-images/samples.jsonl` | `dashscope`（`decision-model`）/ `cloudflare`（`clef-omni`） | ❌ 仅本地 |
+| `vision-food` | 视觉决策 | 餐饮食品细粒度分类 (Food-101) | 120 张 HF `ethz/food101` 验证集图片（12 类） | `data/vision/food/samples.jsonl` | `dashscope`（`decision-model`）/ `cloudflare`（`clef-omni`） | ✅ |
+| `vision-pets` | 视觉决策 | 动物品种视觉分类 (Oxford Pets) | 120 张 HF `timm/oxford-iiit-pet` 测试集图片（12 类） | `data/vision/pets/samples.jsonl` | `dashscope`（`decision-model`）/ `cloudflare`（`clef-omni`） | ✅ |
+| `vision-beans` | 视觉决策 | 植物叶片病害诊断 (Beans) | 128 张 HF `AI-Lab-Makerere/beans` 完整测试集（3 类） | `data/vision/beans/samples.jsonl` | `dashscope`（`decision-model`）/ `cloudflare`（`clef-omni`） | ✅ |
+| `vision-eurosat` | 视觉决策 | 卫星遥感地物分类 (EuroSAT) | 120 张 HF `blanchon/EuroSat` 哨兵二号测试切片（10 类） | `data/vision/eurosat/samples.jsonl` | `dashscope`（`decision-model`）/ `cloudflare`（`clef-omni`） | ✅ |
+
+- 通过 `DATASET=text|text-image|unsafebench|nsfw-image|vision-food|vision-pets|vision-beans|vision-eurosat` 切换默认数据集；`DATASET_PATH` 仍可指向任意自定义 jsonl（档案 id 为 `custom`）。
 - 图像档案只允许支持图像输入的模型（`decision-model` / `clef-omni`）；其他 provider 或纯文本模型（包括即将下线的 `decision-model-preview`）均会直接返回 `400 IMAGE_UNSUPPORTED`。
 - Web 控制台的数据集下拉框会自动置灰未就绪档案，并在选择图像档案时自动筛出支持图像的 provider 与模型。
 

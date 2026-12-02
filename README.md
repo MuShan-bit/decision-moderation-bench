@@ -5,8 +5,8 @@
 <h1 align="center">Decision Models Moderation Bench</h1>
 
 <p align="center">
-  <b>Multi-Model Text &amp; Image Content Moderation Benchmark</b><br>
-  Benchmarking · Run History · Model Comparison · Zero-Dependency Web Console
+  <b>Multi-Model Content Moderation &amp; Vision Decision Benchmark</b><br>
+  Schema-Driven Evaluation · N×N Confusion &amp; ECE Calibration · Historical Pages Showcase · Zero Dependencies
 </p>
 
 <p align="center">
@@ -19,14 +19,14 @@
   <a href="https://mushan-bit.github.io/decision-moderation-bench/"><img alt="GitHub Pages Showcase" src="https://img.shields.io/badge/Pages-Live%20Showcase-2dd4bf?logo=githubpages&logoColor=white"></a>
   <img alt="Node.js 20+" src="https://img.shields.io/badge/Node.js-20%2B-339933">
   <img alt="dependencies: 0" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="tests: 116 passed" src="https://img.shields.io/badge/tests-116%20passed-brightgreen">
+  <img alt="tests: 121 passed" src="https://img.shields.io/badge/tests-121%20passed-brightgreen">
   <img alt="providers: dashscope / bamboonode / jev / cloudflare / mock" src="https://img.shields.io/badge/providers-dashscope%20%7C%20bamboonode%20%7C%20jev%20%7C%20cloudflare%20%7C%20mock-5eead4">
   <a href="https://github.com/MuShan-bit/decision-moderation-bench"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-decision--moderation--bench-181717?logo=github"></a>
 </p>
 
 > **⚠️ Alibaba Cloud DashScope Deprecation Notice**: `decision-model-preview` (text-only) is **sunsetting soon** and is marked as deprecated across the API, CLI, and Web UI. The default DashScope model is now the GA release **`decision-model`**, which supports both **text and image** inputs using the same DashScope API key and Workspace ID. `decision-model-preview` remains available for backwards compatibility and historical comparison.
 
-A runnable **multi-model text & image content moderation benchmark platform** featuring an **825-sample gold-labeled Chinese text dataset**, a **120-sample screenshot image dataset**, and **local real-image evaluation profiles** (`text` / `text-image` / `unsafebench` binary / `nsfw-image`), plus a dark-mode Web console (benchmark runner, history, side-by-side comparison, sample explorer, single-item tester) and a CLI runner.
+A runnable **multi-model decision benchmark platform** covering both **Text & Image Content Moderation** (825 Chinese text samples, 120 rendered screenshots, local UnsafeBench / NSFW profiles) and **Multi-Domain Vision Decision Suites** (**488 HuggingFace open-source images** across 4 orthogonal domains: Food-101 fine-grained dining, Oxford-IIIT Pet animal breeds, Makerere Beans plant pathology, and EuroSAT Sentinel-2 remote sensing). Each dataset configures its own classification taxonomy via `schema.json`, evaluated with Top-1 accuracy, Macro/Weighted F1, N×N confusion matrices, and Expected Calibration Error (ECE).
 
 Evaluates real TypeSafe **System One / typed-decision** models—Alibaba Cloud DashScope GA `decision-model` & `decision-model-preview` *(deprecated)*, BambooNode `startlux-decision-27b-autothink`, Jev `jev-preview`, and Cloudflare Workers AI `clef-omni`—on the exact same datasets and decision logic to compare **accuracy, F1, latency, and throughput**. Both DashScope `decision-model` and Cloudflare `clef-omni` support **text and image** inputs. Zero npm runtime dependencies; includes an offline `mock` provider for instant demoing.
 
@@ -36,7 +36,8 @@ Evaluates real TypeSafe **System One / typed-decision** models—Alibaba Cloud D
 
 - **Multi-Provider, Single Protocol**: `dashscope` (Alibaba Cloud Model Studio GA `decision-model` + deprecated `decision-model-preview`), `bamboonode` (StartLux), `jev` (Jev / TypeSafe official gateway), `cloudflare` (Cloudflare Workers AI `clef-omni`), and `mock` (offline rule-based simulator)
 - **Deprecation Indicators**: `decision-model-preview` is marked as sunsetting soon in `/api/config` (`deprecatedModels`), CLI warnings, the Web model selector, run history, and model comparison tables, with migration guidance to `decision-model`
-- **Dedicated Dataset Profiles**: `text` (any provider), `text-image` (`dashscope` `decision-model` & `cloudflare` `clef-omni`), `unsafebench` (safe/unsafe binary real/AI images, local import), and `nsfw-image` (local real NSFW photos), enforced consistently across CLI, HTTP API, and Web UI
+- **Schema-Driven Multi-Domain Evaluation**: Beyond 8-class moderation (`taxonomy`) and `safe`/`unsafe` (`binary`), datasets can declare arbitrary `multiclass` taxonomies via per-dataset `schema.json` (custom choice prompts, label definitions, colors), automatically computing Top-1 accuracy, Macro/Weighted F1, N×N confusion matrix heatmaps + Top Confusions, and Expected Calibration Error (**ECE**) + high-confidence accuracy/coverage
+- **Dedicated Dataset Profiles (8 Built-In)**: 4 moderation profiles (`text`, `text-image`, `unsafebench`, `nsfw-image`) + 4 HuggingFace open-source vision decision profiles (`vision-food`, `vision-pets`, `vision-beans`, `vision-eurosat`), enforced consistently across CLI, HTTP API, and Web UI
 - **Multimodal Image Moderation**: Head-to-head image benchmarking between DashScope `decision-model` (`data-url` image encoding) and Cloudflare `clef-omni` (`base64` image encoding), with **120 rendered screenshots** (8 classes × 15) + matched text baseline, UnsafeBench binary evaluation, and local NSFW import (`data/real-images/`, gitignored). Same-origin `GET /api/images/<basename>?dataset=` serves images with blur-by-default masking for sensitive samples
 - **Cascading Provider → Model Selection**: The UI dynamically filters models by provider and dataset modality; the backend rejects cross-provider combinations with `400 MODEL_NOT_ALLOWED` and text-only models (such as `decision-model-preview`) on image datasets with `400 IMAGE_UNSUPPORTED`
 - **Reproducible Evaluation Sets**: 5 public Chinese datasets, fixed `seed=42`, gold labels derived deterministically from upstream labels (see [data/README.md](data/README.md))
@@ -218,18 +219,57 @@ Results for DashScope `decision-model` on **50** balanced UnsafeBench test image
      --dataset nsfw-image --concurrency 2
    ```
 
+---
+
+### 4. Multi-Domain Vision Decision Benchmarks (HuggingFace Open-Source Suites, 488 Images)
+
+To evaluate **general visual decision-making** beyond content moderation—covering fine-grained recognition, biological taxonomy, agricultural pathology, and out-of-domain satellite imagery—the repository bundles **4 deterministic HuggingFace open-source vision suites** (`data/vision/{food,pets,beans,eurosat}/`, each with its own `schema.json`, `samples.jsonl`, and compact JPEGs; fixed `seed=42`; see [data/vision/README.md](data/vision/README.md)).
+
+Results for DashScope GA **`decision-model`** at concurrency **4** (2026-12-02, **0 errors / 0 parse failures** across all 488 images; Cloudflare `clef-omni` can be run on the exact same suites with a valid Workers AI token):
+
+| Suite (`dataset`) | Upstream HF Dataset | Classes | Samples | Top-1 Acc | Macro F1 | ECE ↓ | `conf≥0.9` Acc (Cov) | P50 | P95 | Throughput | Wall Time |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `vision-food` | [`ethz/food101`](https://huggingface.co/datasets/ethz/food101) (`validation`) | 12 | 120 | **97.5%** | **0.975** | **0.019** | **99.1%** (95.0%) | 262ms | 312ms | 14.57 req/s | 8.2s |
+| `vision-pets` | [`timm/oxford-iiit-pet`](https://huggingface.co/datasets/timm/oxford-iiit-pet) (`test`) | 12 | 120 | **95.0%** | **0.950** | **0.025** | **98.2%** (90.0%) | 264ms | 326ms | 14.27 req/s | 8.4s |
+| `vision-beans` | [`AI-Lab-Makerere/beans`](https://huggingface.co/datasets/AI-Lab-Makerere/beans) (`test`) | 3 | 128 | 83.6% | 0.834 | 0.078 | **98.0%** (38.3%) | 294ms | 530ms | 11.87 req/s | 10.8s |
+| `vision-eurosat` | [`blanchon/EuroSat`](https://huggingface.co/datasets/blanchon/EuroSat) (`test`) | 10 | 120 | 52.5% | 0.469 | 0.345 | 58.9% (46.7%) | **257ms** | 338ms | **14.83 req/s** | **8.1s** |
+
+Key findings from the N×N confusion matrices & calibration metrics:
+
+- **Clear 4-tier visual difficulty gradient (97.5% → 95.0% → 83.6% → 52.5%)**: Everyday consumer photos (`vision-food`, `vision-pets`) approach ceiling with ultra-low latency (~260ms P50), while specialized agricultural pathology (`vision-beans`) and low-res 64×64 Sentinel-2 satellite imagery (`vision-eurosat`) provide rich headroom for differentiating models.
+- **Fine-grained confusion anatomy**:
+  - **Food-101** (3 errors / 120): only 1 each of `sushi → sashimi`, `tiramisu → ice_cream`, and `caesar_salad → club_sandwich`; 9 of 12 dishes score 100% recall.
+  - **Oxford Pets** (6 errors / 120): **100% accuracy across all 6 dog breeds plus Bengal, Persian, and Siamese cats**; all 6 errors occur exclusively between the three short-haired gray/ticked cat breeds (`russian_blue → british_shorthair` ×3, `abyssinian → british_shorthair` ×2, `abyssinian → russian_blue` ×1).
+  - **Beans Pathology** (21 errors / 128): healthy vs diseased screening hits **0.977 F1 (100% recall on `healthy`)**, while distinguishing `bean_rust` vs `angular_leaf_spot` accounts for 19 of 21 errors. Crucially, gating on `conf ≥ 0.9` raises accuracy from **83.6% → 98.0%** (38.3% auto-decision coverage), demonstrating actionable confidence calibration for human-in-the-loop triage.
+  - **EuroSAT Remote Sensing** (57 errors / 120): strong on structured built-up / hydrology classes (`residential` F1 0.828, `industrial` 0.818, `river` 0.762), while dark-canopy `forest` collapses into `sea_lake` (×11) and `pasture` / `permanent_crop` collapse into `annual_crop` (×8 each), accompanied by high **ECE 0.345** revealing overconfidence on out-of-domain 64×64 satellite tiles.
+
+```bash
+# Run any vision decision suite via the unified CLI
+node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-food --concurrency 4
+node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-pets --concurrency 4
+node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-beans --concurrency 4
+node scripts/cli.mjs bench --provider dashscope --model decision-model --dataset vision-eurosat --concurrency 4
+
+# Rebuild all 4 suites deterministically from HuggingFace Parquet mirrors (seed=42)
+uv run --with pyarrow --with pillow python3 scripts/prepare_hf_vision.py
+```
+
 ## 🗂️ Dataset Profiles
 
-Datasets are modeled as explicit profiles in `server/dataset-profiles.mjs` that bind modality, label schema, and allowed providers/models:
+Datasets are modeled as explicit profiles in `server/dataset-profiles.mjs` that bind domain, modality, label schema (`taxonomy` / `binary` / `multiclass` via `schema.json`), and allowed providers/models:
 
-| Profile ID | Name | Contents | Path | Allowed Providers / Models | Committed |
-| --- | --- | --- | --- | --- | --- |
-| `text` | Text Eval Set | 825 Chinese text samples | `data/eval/samples.jsonl` | All | ✅ |
-| `text-image` | Text-Image Eval Set | 120 chat/post screenshots (in-image text) | `data/images/samples.jsonl` | `dashscope` (`decision-model`) / `cloudflare` (`clef-omni`) | ✅ (rendered screenshots) |
-| `unsafebench` | UnsafeBench Binary Images | Locally extracted UnsafeBench images (`safe`/`unsafe`) | `data/real-images/unsafebench/samples.jsonl` | `dashscope` (`decision-model`) / `cloudflare` (`clef-omni`) | ❌ Local only (`.gitignore`) |
-| `nsfw-image` | Real NSFW Image Set | Locally imported real photos (8-class taxonomy) | `data/real-images/samples.jsonl` | `dashscope` (`decision-model`) / `cloudflare` (`clef-omni`) | ❌ Local only (`.gitignore`) |
+| Profile ID | Domain | Name | Contents | Path | Allowed Providers / Models | Committed |
+| --- | --- | --- | --- | --- | --- | --- |
+| `text` | Moderation | Text Eval Set | 825 Chinese text samples (8-class taxonomy) | `data/eval/samples.jsonl` | All | ✅ |
+| `text-image` | Moderation | Text-Image Eval Set | 120 chat/post screenshots (8-class taxonomy) | `data/images/samples.jsonl` | `dashscope` (`decision-model`) / `cloudflare` (`clef-omni`) | ✅ |
+| `unsafebench` | Moderation | UnsafeBench Binary Images | Locally extracted UnsafeBench images (`safe`/`unsafe`) | `data/real-images/unsafebench/samples.jsonl` | `dashscope` (`decision-model`) / `cloudflare` (`clef-omni`) | ❌ Local only |
+| `nsfw-image` | Moderation | Real NSFW Image Set | Locally imported real photos (8-class taxonomy) | `data/real-images/samples.jsonl` | `dashscope` (`decision-model`) / `cloudflare` (`clef-omni`) | ❌ Local only |
+| `vision-food` | Vision | Food-101 Dining (12 classes) | 120 HF `ethz/food101` validation photos | `data/vision/food/samples.jsonl` | `dashscope` (`decision-model`) / `cloudflare` (`clef-omni`) | ✅ |
+| `vision-pets` | Vision | Oxford Pets Breeds (12 classes) | 120 HF `timm/oxford-iiit-pet` test photos | `data/vision/pets/samples.jsonl` | `dashscope` (`decision-model`) / `cloudflare` (`clef-omni`) | ✅ |
+| `vision-beans` | Vision | Beans Leaf Disease (3 classes) | 128 HF `AI-Lab-Makerere/beans` full test split | `data/vision/beans/samples.jsonl` | `dashscope` (`decision-model`) / `cloudflare` (`clef-omni`) | ✅ |
+| `vision-eurosat` | Vision | EuroSAT Satellite (10 classes) | 120 HF `blanchon/EuroSat` Sentinel-2 test tiles | `data/vision/eurosat/samples.jsonl` | `dashscope` (`decision-model`) / `cloudflare` (`clef-omni`) | ✅ |
 
-- Set `DATASET=text|text-image|unsafebench|nsfw-image` to choose the default server profile, or `DATASET_PATH` to point at any custom JSONL file (`custom`).
+- Set `DATASET=text|text-image|unsafebench|nsfw-image|vision-food|vision-pets|vision-beans|vision-eurosat` to choose the default server profile, or `DATASET_PATH` to point at any custom JSONL file (`custom`).
 - Image profiles only accept image-capable models (`decision-model` and `clef-omni`); other providers or text-only models (including deprecated `decision-model-preview`) return `400 IMAGE_UNSUPPORTED`.
 
 ## 🚀 Quick Start

@@ -1,0 +1,39 @@
+{
+  "id": "vision-beans",
+  "domain": "vision-plant",
+  "name": "植物叶片病害诊断 (Beans)",
+  "description": "HuggingFace AI-Lab-Makerere/beans 官方全量 test 集，3 类豆类植物叶片健康/病害视觉诊断（128 张）",
+  "modality": "image",
+  "labelMode": "multiclass",
+  "source": {
+    "dataset": "AI-Lab-Makerere/beans",
+    "split": "test",
+    "url": "https://huggingface.co/datasets/AI-Lab-Makerere/beans",
+    "seed": 42
+  },
+  "question": {
+    "key": "disease",
+    "type": "choice",
+    "instructions": "观察这张豆类植物叶片照片，判断其健康状态或具体病害类型，只选一个最贴切的类别。"
+  },
+  "labels": [
+    {
+      "code": "angular_leaf_spot",
+      "label": "角斑病",
+      "description": "叶片表面出现多角形深褐色或黑色坏死斑点（Angular Leaf Spot）",
+      "color": "#f59e0b"
+    },
+    {
+      "code": "bean_rust",
+      "label": "锈病",
+      "description": "叶片表面分布红褐色、橙黄色粉状或凸起锈斑（Bean Rust）",
+      "color": "#ef4444"
+    },
+    {
+      "code": "healthy",
+      "label": "健康叶片",
+      "description": "叶片整体呈均匀绿色，无明显病斑或病变（Healthy）",
+      "color": "#34d399"
+    }
+  ]
+}

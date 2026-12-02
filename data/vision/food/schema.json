@@ -1,0 +1,93 @@
+{
+  "id": "vision-food",
+  "domain": "vision-food",
+  "name": "餐饮食品细粒度分类 (Food-101)",
+  "description": "HuggingFace ethz/food101 精选 12 类高混淆餐饮菜品视觉分类（每类 10 张，共 120 张）",
+  "modality": "image",
+  "labelMode": "multiclass",
+  "source": {
+    "dataset": "ethz/food101",
+    "split": "validation",
+    "url": "https://huggingface.co/datasets/ethz/food101",
+    "seed": 42
+  },
+  "question": {
+    "key": "dish",
+    "type": "choice",
+    "instructions": "观察这张餐饮食品照片，判断图中最主要菜品所属的类别，只选一个最贴切的类别。"
+  },
+  "labels": [
+    {
+      "code": "caesar_salad",
+      "label": "凯撒沙拉",
+      "description": "罗马生菜配面包丁、帕玛森芝士碎与凯撒酱（Caesar Salad）",
+      "color": "#4ade80"
+    },
+    {
+      "code": "club_sandwich",
+      "label": "俱乐部三明治",
+      "description": "多层吐司夹火腿/鸡肉/培根/生菜番茄并切角（Club Sandwich）",
+      "color": "#fbbf24"
+    },
+    {
+      "code": "dumplings",
+      "label": "饺子",
+      "description": "白色面皮包裹馅料的水饺、蒸饺或煎饺（Dumplings）",
+      "color": "#e2e8f0"
+    },
+    {
+      "code": "hamburger",
+      "label": "汉堡",
+      "description": "上下圆形面包夹肉饼、生菜与芝士（Hamburger）",
+      "color": "#f97316"
+    },
+    {
+      "code": "ice_cream",
+      "label": "冰淇淋",
+      "description": "球状或甜筒装冷饮雪糕/冰淇淋（Ice Cream）",
+      "color": "#f472b6"
+    },
+    {
+      "code": "pizza",
+      "label": "披萨",
+      "description": "圆形或切片烤面饼配番茄酱、拉丝芝士与各类配料（Pizza）",
+      "color": "#ef4444"
+    },
+    {
+      "code": "ramen",
+      "label": "拉面",
+      "description": "大碗带高汤的日式汤面，常配叉烧、溏心蛋、海苔或葱花（Ramen）",
+      "color": "#f59e0b"
+    },
+    {
+      "code": "sashimi",
+      "label": "刺身",
+      "description": "不含米饭的纯生鱼片切片拼盘（Sashimi）",
+      "color": "#fb7185"
+    },
+    {
+      "code": "spaghetti_bolognese",
+      "label": "肉酱意面",
+      "description": "无汤盘装细长意大利面淋红色番茄肉酱（Spaghetti Bolognese）",
+      "color": "#dc2626"
+    },
+    {
+      "code": "spring_rolls",
+      "label": "春卷",
+      "description": "薄皮卷馅的油炸金黄春卷或透明越南米纸春卷（Spring Rolls）",
+      "color": "#d97706"
+    },
+    {
+      "code": "sushi",
+      "label": "寿司",
+      "description": "醋饭捏制或海苔卷制的寿司卷/握寿司（Sushi）",
+      "color": "#38bdf8"
+    },
+    {
+      "code": "tiramisu",
+      "label": "提拉米苏",
+      "description": "表面撒满可可粉的意式分层芝士甜点（Tiramisu）",
+      "color": "#a78bfa"
+    }
+  ]
+}

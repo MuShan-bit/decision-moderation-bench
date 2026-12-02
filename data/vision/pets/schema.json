@@ -1,0 +1,93 @@
+{
+  "id": "vision-pets",
+  "domain": "vision-bio",
+  "name": "动物品种视觉分类 (Oxford Pets)",
+  "description": "HuggingFace timm/oxford-iiit-pet 精选 12 个猫狗细粒度品种视觉分类（6 猫 + 6 狗，每类 10 张，共 120 张）",
+  "modality": "image",
+  "labelMode": "multiclass",
+  "source": {
+    "dataset": "timm/oxford-iiit-pet",
+    "split": "test",
+    "url": "https://huggingface.co/datasets/timm/oxford-iiit-pet",
+    "seed": 42
+  },
+  "question": {
+    "key": "breed",
+    "type": "choice",
+    "instructions": "观察这张动物照片，根据毛色、体型、耳型与面部特征识别其品种，只选一个最贴切的类别。"
+  },
+  "labels": [
+    {
+      "code": "abyssinian",
+      "label": "阿比西尼亚猫",
+      "description": "猫科：红棕/赤褐色短毛、大立耳、细长优雅体型（Abyssinian cat）",
+      "color": "#f59e0b"
+    },
+    {
+      "code": "beagle",
+      "label": "比格犬",
+      "description": "犬科：白棕黑三色短毛、长垂耳的中小型猎犬（Beagle dog）",
+      "color": "#d97706"
+    },
+    {
+      "code": "bengal",
+      "label": "孟加拉豹猫",
+      "description": "猫科：金棕色底毛带明显豹纹玫瑰斑点（Bengal cat）",
+      "color": "#ea580c"
+    },
+    {
+      "code": "british_shorthair",
+      "label": "英国短毛猫",
+      "description": "猫科：圆脸厚腮、粗壮体格、常见蓝灰密实短毛（British Shorthair cat）",
+      "color": "#64748b"
+    },
+    {
+      "code": "chihuahua",
+      "label": "吉娃娃",
+      "description": "犬科：超小型犬、圆苹果头、大而竖立的尖耳（Chihuahua dog）",
+      "color": "#fb7185"
+    },
+    {
+      "code": "german_shorthaired",
+      "label": "德国短毛指示犬",
+      "description": "犬科：褐色与白底斑点短毛、垂耳的中大型猎犬（German Shorthaired Pointer）",
+      "color": "#78716c"
+    },
+    {
+      "code": "persian",
+      "label": "波斯猫",
+      "description": "猫科：扁平脸、蓬松华丽长毛与大圆眼（Persian cat）",
+      "color": "#ec4899"
+    },
+    {
+      "code": "pug",
+      "label": "巴哥犬",
+      "description": "犬科：短鼻扁脸多褶皱、黑色面罩、卷尾小型犬（Pug dog）",
+      "color": "#fbbf24"
+    },
+    {
+      "code": "russian_blue",
+      "label": "俄罗斯蓝猫",
+      "description": "猫科：纤细体格、银蓝色短毛、尖耳与翠绿眼睛（Russian Blue cat）",
+      "color": "#38bdf8"
+    },
+    {
+      "code": "samoyed",
+      "label": "萨摩耶",
+      "description": "犬科：通体雪白蓬松厚长毛、尖耳与微笑嘴型（Samoyed dog）",
+      "color": "#e2e8f0"
+    },
+    {
+      "code": "shiba_inu",
+      "label": "柴犬",
+      "description": "犬科：赤黄/黑褐色短毛配白色脸颊腹毛、三角立耳与卷尾（Shiba Inu dog）",
+      "color": "#f97316"
+    },
+    {
+      "code": "siamese",
+      "label": "暹罗猫",
+      "description": "猫科：奶油白躯干配深褐色面部/耳朵/四肢重点色与蓝眼（Siamese cat）",
+      "color": "#a78bfa"
+    }
+  ]
+}

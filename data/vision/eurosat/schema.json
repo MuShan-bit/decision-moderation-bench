@@ -1,0 +1,81 @@
+{
+  "id": "vision-eurosat",
+  "domain": "vision-remote-sensing",
+  "name": "卫星遥感地物分类 (EuroSAT)",
+  "description": "HuggingFace blanchon/EuroSat 原生 10 类 Sentinel-2 卫星遥感地物俯视分类（10 类 × 12 = 120 张）",
+  "modality": "image",
+  "labelMode": "multiclass",
+  "source": {
+    "dataset": "blanchon/EuroSat",
+    "split": "test",
+    "url": "https://huggingface.co/datasets/blanchon/EuroSat",
+    "seed": 42
+  },
+  "question": {
+    "key": "land_use",
+    "type": "choice",
+    "instructions": "观察这张卫星遥感航拍影像，判断其所属的地物/土地利用类别，只选一个最贴切的类别。"
+  },
+  "labels": [
+    {
+      "code": "annual_crop",
+      "label": "一年生农田",
+      "description": "规则块状耕地与季节性农作物田块（Annual Crop）",
+      "color": "#eab308"
+    },
+    {
+      "code": "forest",
+      "label": "森林",
+      "description": "大片深绿色茂密林地与树冠覆盖区（Forest）",
+      "color": "#16a34a"
+    },
+    {
+      "code": "herbaceous_vegetation",
+      "label": "草本植被",
+      "description": "自然草地、灌丛或未开垦荒地植被（Herbaceous Vegetation）",
+      "color": "#84cc16"
+    },
+    {
+      "code": "highway",
+      "label": "高速公路",
+      "description": "笔直或弯曲的跨区域主干道/高速公路线状结构（Highway）",
+      "color": "#94a3b8"
+    },
+    {
+      "code": "industrial",
+      "label": "工业建筑",
+      "description": "大型厂房、仓库、白色屋顶与工业园区建筑群（Industrial Buildings）",
+      "color": "#a78bfa"
+    },
+    {
+      "code": "pasture",
+      "label": "牧场",
+      "description": "颜色较均匀的浅绿草场与放牧用地（Pasture）",
+      "color": "#4ade80"
+    },
+    {
+      "code": "permanent_crop",
+      "label": "多年生作物",
+      "description": "条纹状果园、葡萄园等长期种植经济作物（Permanent Crop）",
+      "color": "#f59e0b"
+    },
+    {
+      "code": "residential",
+      "label": "居民区",
+      "description": "密集排列的小型住宅屋顶、街道与社区网格（Residential Buildings）",
+      "color": "#fb7185"
+    },
+    {
+      "code": "river",
+      "label": "河流",
+      "description": "蜿蜒穿行于陆地之间的带状河道水域（River）",
+      "color": "#38bdf8"
+    },
+    {
+      "code": "sea_lake",
+      "label": "海洋湖泊",
+      "description": "大面积均匀深蓝或青蓝色的开阔水域（Sea / Lake）",
+      "color": "#2563eb"
+    }
+  ]
+}

@@ -31,11 +31,14 @@ import {
   DEFAULT_CLOUDFLARE_MODELS,
   DEFAULT_JEVMODEL_BASE_URL,
   DEFAULT_JEVMODEL_MODELS,
+  DEFAULT_MINARA_BASE_URL,
+  DEFAULT_MINARA_MODELS,
 } from '../lib/env.mjs';
 
-export const PROVIDER_NAMES = Object.freeze(['dashscope', 'bamboonode', 'jev', 'cloudflare', 'mock']);
+export const PROVIDER_NAMES = Object.freeze(['dashscope', 'bamboonode', 'jev', 'cloudflare', 'minara', 'mock']);
 export const MOCK_MODEL = 'mock-rule-v1';
-const PROVIDER_ALIASES = Object.freeze({ systemone: 'dashscope' });
+export const MINARA_MODEL = DEFAULT_MINARA_MODELS[0];
+const PROVIDER_ALIASES = Object.freeze({ systemone: 'dashscope', kairos: 'minara' });
 
 /** 即将下线 / 已废弃模型元数据（供后端配置下发、CLI 警告与前端标记） */
 export const DEPRECATED_MODELS = Object.freeze({
@@ -49,13 +52,18 @@ export const DEPRECATED_MODELS = Object.freeze({
 });
 
 /** 支持图像输入的模型列表（不含仅文本的 decision-model-preview） */
-export const IMAGE_MODELS = Object.freeze([DASHSCOPE_MODEL, CLOUDFLARE_MODEL]);
+export const IMAGE_MODELS = Object.freeze([DASHSCOPE_MODEL, CLOUDFLARE_MODEL, MINARA_MODEL]);
 
 /** 判断指定模型是否支持图像输入 */
 export function isImageCapableModel(model) {
   const name = String(model ?? '').trim();
   if (!name) return false;
-  return name === DASHSCOPE_MODEL || name.includes(CLOUDFLARE_MODEL);
+  return (
+    name === DASHSCOPE_MODEL ||
+    name.includes(CLOUDFLARE_MODEL) ||
+    name === MINARA_MODEL ||
+    name.toLowerCase().includes('kairos')
+  );
 }
 
 /** 返回模型的即将下线元数据；非废弃模型返回 null */
@@ -94,20 +102,27 @@ export function providerModels(cfg = {}) {
     Array.isArray(cfg.cloudflareModels) && cfg.cloudflareModels.length
       ? cfg.cloudflareModels
       : [...DEFAULT_CLOUDFLARE_MODELS];
+  const minaraModels =
+    Array.isArray(cfg.minaraModels) && cfg.minaraModels.length
+      ? cfg.minaraModels
+      : [...DEFAULT_MINARA_MODELS];
   return {
     dashscope: [...models],
     bamboonode: [...bamboonodeModels],
     jev: [...jevModels],
     cloudflare: [...cloudflareModels],
+    minara: [...minaraModels],
     mock: [MOCK_MODEL],
   };
 }
 
-/** 把 http(s)://host/v1 归一成 System One endpoint（已带 /systemone 则不动） */
+/** 把 http(s)://host 或 http(s)://host/v1 归一成 System One endpoint（已带 /systemone 则不动） */
 export function buildDecisionEndpoint(baseUrl) {
   const trimmed = String(baseUrl ?? '').trim().replace(/\/+$/, '');
   if (!trimmed) return '';
-  return /\/systemone$/i.test(trimmed) ? trimmed : `${trimmed}/systemone`;
+  if (/\/systemone$/i.test(trimmed)) return trimmed;
+  if (/\/v1$/i.test(trimmed)) return `${trimmed}/systemone`;
+  return `${trimmed}/v1/systemone`;
 }
 
 function defaultModelFor(provider, map, cfg) {
@@ -244,6 +259,34 @@ export function createProvider(options = {}) {
     });
   }
 
+  if (name === 'minara') {
+    if (!apiKey) {
+      throw new ProviderConfigError(
+        'MINARA_API_KEY / KAIROS_API_KEY 未配置，无法使用 Minara Cloud (DMIND/Kairos)；请在 .env 中配置 Key',
+        'MISSING_API_KEY',
+      );
+    }
+    const endpoint = buildDecisionEndpoint(options.baseUrl || DEFAULT_MINARA_BASE_URL);
+    if (!endpoint) {
+      throw new ProviderConfigError('MINARA_BASE_URL 未配置，无法使用 minara provider', 'MISSING_BASE_URL');
+    }
+    const resolvedModel = options.model || DEFAULT_MINARA_MODELS[0];
+    return createSystemOneProvider({
+      name: 'minara',
+      apiKey,
+      baseUrl: endpoint,
+      model: resolvedModel,
+      supportsImages: isImageCapableModel(resolvedModel),
+      imageFormat: 'assets',
+      taskProfile: options.taskProfile || 'general',
+      timeoutMs: options.timeoutMs || DEFAULT_TIMEOUT_MS,
+      maxRetries: options.maxRetries,
+      ensemble: options.ensemble,
+      fetchImpl: options.fetchImpl,
+      concurrency: options.concurrency,
+    });
+  }
+
   if (!apiKey) {
     throw new ProviderConfigError(
       'DASHSCOPE_API_KEY 未配置，无法使用 dashscope；请改用 mock，或在 .env 中配置真实 Key',
@@ -289,6 +332,8 @@ export {
   DEFAULT_CLOUDFLARE_MODELS,
   DEFAULT_JEVMODEL_BASE_URL,
   DEFAULT_JEVMODEL_MODELS,
+  DEFAULT_MINARA_BASE_URL,
+  DEFAULT_MINARA_MODELS,
   CLOUDFLARE_MODEL,
   CLOUDFLARE_MODEL_PATH,
   DASHSCOPE_MODEL,

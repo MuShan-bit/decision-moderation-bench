@@ -249,24 +249,26 @@ test('GET /api/health', async () => {
   assert.equal(body.jevKeyConfigured, false);
   assert.equal(body.cloudflareKeyConfigured, false);
   assert.equal(body.cloudflareAccountConfigured, false);
+  assert.equal(body.minaraKeyConfigured, false);
   assert.equal(body.hasResults, false);
 });
 
 test('GET /api/config', async () => {
   const { res, body } = await getJson('/api/config');
   assert.equal(res.status, 200);
-  assert.deepEqual(body.providers, ['dashscope', 'bamboonode', 'jev', 'cloudflare', 'mock']);
+  assert.deepEqual(body.providers, ['dashscope', 'bamboonode', 'jev', 'cloudflare', 'minara', 'mock']);
   assert.deepEqual(body.models, ['decision-model', 'decision-model-preview']);
   assert.deepEqual(body.providerModels, {
     dashscope: ['decision-model', 'decision-model-preview'],
     bamboonode: ['startlux-decision-27b-autothink'],
     jev: ['jev-preview', 'jev-latest'],
     cloudflare: ['clef-omni'],
+    minara: ['DMIND/Kairos'],
     mock: ['mock-rule-v1'],
   });
   assert.equal(body.deprecatedModels['decision-model-preview']?.status, 'deprecated');
   assert.equal(body.deprecatedModels['decision-model-preview']?.replacement, 'decision-model');
-  assert.deepEqual(body.imageModels, ['decision-model', 'clef-omni']);
+  assert.deepEqual(body.imageModels, ['decision-model', 'clef-omni', 'DMIND/Kairos']);
   assert.equal(body.defaultProvider, 'dashscope');
   assert.equal(body.defaultModel, 'decision-model');
   assert.equal(body.taxonomy.length, 8);
@@ -742,7 +744,7 @@ test('数据集档案：/api/config 暴露 text / text-image / unsafebench / nsf
   assert.equal(body.defaultDataset, 'custom');
   const textImage = body.datasets.find((item) => item.id === 'text-image');
   assert.equal(textImage.modality, 'image');
-  assert.deepEqual(textImage.providers, ['dashscope', 'cloudflare']);
+  assert.deepEqual(textImage.providers, ['dashscope', 'cloudflare', 'minara']);
   assert.equal(textImage.available, true);
   const unsafeBench = body.datasets.find((item) => item.id === 'unsafebench');
   assert.equal(unsafeBench.labelMode, 'binary');

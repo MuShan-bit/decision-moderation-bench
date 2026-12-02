@@ -40,6 +40,13 @@ export const DEFAULT_JEVMODEL_MODELS = Object.freeze(['jev-preview', 'jev-latest
 export const DEFAULT_CLOUDFLARE_BASE_URL = 'https://api.cloudflare.com/client/v4';
 export const DEFAULT_CLOUDFLARE_MODELS = Object.freeze(['clef-omni']);
 
+// Minara Cloud（DMind Kairos，TypeSafe System One 协议）：
+//   POST https://minara.cloud/v1/systemone
+// 文档：https://minara.cloud/docs/system-one
+// 需要 MINARA_API_KEY（或 KAIROS_API_KEY）；支持文本与图像（assets 格式，Kairos V4 要求宽高 280–1568px）。
+export const DEFAULT_MINARA_BASE_URL = 'https://minara.cloud/v1';
+export const DEFAULT_MINARA_MODELS = Object.freeze(['DMIND/Kairos']);
+
 /** 极简 dotenv 解析：支持注释、引号、行内 # 注释 */
 export function parseDotEnv(content) {
   const out = Object.create(null);
@@ -126,8 +133,13 @@ export function getConfig(env = process.env) {
   if (!models.includes(model)) models.unshift(model);
 
   const requestedProvider = String(env.MODERATION_PROVIDER ?? '').trim();
-  const normalizedProvider = requestedProvider === 'systemone' ? 'dashscope' : requestedProvider;
-  const configuredProvider = ['dashscope', 'bamboonode', 'jev', 'cloudflare', 'mock'].includes(
+  const normalizedProvider =
+    requestedProvider === 'systemone'
+      ? 'dashscope'
+      : requestedProvider === 'kairos'
+        ? 'minara'
+        : requestedProvider;
+  const configuredProvider = ['dashscope', 'bamboonode', 'jev', 'cloudflare', 'minara', 'mock'].includes(
     normalizedProvider,
   )
     ? normalizedProvider
@@ -154,6 +166,12 @@ export function getConfig(env = process.env) {
   ).trim();
   const cloudflareAccountId = String(env.CLOUDFLARE_ACCOUNT_ID ?? '').trim();
   const cloudflareModels = parseList(env.CLOUDFLARE_MODELS, DEFAULT_CLOUDFLARE_MODELS);
+  const minaraBaseUrl = normalizeBaseUrl(
+    env.MINARA_BASE_URL || env.KAIROS_BASE_URL,
+    DEFAULT_MINARA_BASE_URL,
+  );
+  const minaraApiKey = String(env.MINARA_API_KEY || env.KAIROS_API_KEY || '').trim();
+  const minaraModels = parseList(env.MINARA_MODELS || env.KAIROS_MODELS, DEFAULT_MINARA_MODELS);
   // 真实 provider 缺少 Key/Workspace 时回退 mock，保证离线也能打开 demo；显式指定时 API 仍会报配置缺失。
   const providerReady =
     configuredProvider === 'dashscope'
@@ -164,7 +182,9 @@ export function getConfig(env = process.env) {
           ? Boolean(jevApiKey)
           : configuredProvider === 'cloudflare'
             ? Boolean(cloudflareApiToken && cloudflareAccountId)
-            : true;
+            : configuredProvider === 'minara'
+              ? Boolean(minaraApiKey)
+              : true;
   const effectiveProvider = providerReady ? configuredProvider : 'mock';
 
   const resultsDir = env.RESULTS_DIR
@@ -224,6 +244,10 @@ export function getConfig(env = process.env) {
     cloudflareAccountId,
     cloudflareAccountIdConfigured: Boolean(cloudflareAccountId),
     cloudflareModels,
+    minaraBaseUrl,
+    minaraApiKey,
+    minaraApiKeyConfigured: Boolean(minaraApiKey),
+    minaraModels,
     model,
     models,
     provider: configuredProvider,
@@ -251,9 +275,11 @@ export function redactConfig(cfg = getConfig()) {
     workspaceId: cfg.workspaceId ? '***configured***' : '',
     cloudflareApiToken: cfg.cloudflareApiToken ? '***configured***' : '',
     cloudflareAccountId: cfg.cloudflareAccountId ? '***configured***' : '',
+    minaraApiKey: cfg.minaraApiKey ? '***configured***' : '',
     apiKeyConfigured: Boolean(cfg.apiKey),
     workspaceConfigured: Boolean(cfg.workspaceId),
     cloudflareApiTokenConfigured: Boolean(cfg.cloudflareApiToken),
     cloudflareAccountIdConfigured: Boolean(cfg.cloudflareAccountId),
+    minaraApiKeyConfigured: Boolean(cfg.minaraApiKey),
   };
 }

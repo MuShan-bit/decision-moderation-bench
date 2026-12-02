@@ -53,7 +53,7 @@ import {
     providerModels: null,
     // 即将下线模型元数据 & 支持图像的模型列表
     deprecatedModels: {},
-    imageModels: ['decision-model', 'clef-omni'],
+    imageModels: ['decision-model', 'clef-omni', 'DMIND/Kairos'],
     // 数据集档案：text / text-image / unsafebench / nsfw-image / custom
     datasets: [],
     datasetId: null,
@@ -94,6 +94,9 @@ import {
     'vision-pets',
     'vision-beans',
     'vision-eurosat',
+    'finance-sentiment',
+    'finance-phrasebank',
+    'finance-events',
   ];
   const RUN_COLORS = ['#5eead4', '#fbbf24', '#f472b6', '#a78bfa', '#38bdf8', '#fb923c', '#34d399', '#f87171'];
 
@@ -417,6 +420,12 @@ import {
     ) {
       warn.textContent =
         '未检测到 CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID，选择该 provider 会返回配置错误；请在 .env 中配置 Cloudflare Workers AI 凭据。';
+      warn.hidden = false;
+      return;
+    }
+    if (providerName === 'minara' && health.minaraKeyConfigured === false) {
+      warn.textContent =
+        '未检测到 MINARA_API_KEY / KAIROS_API_KEY，选择 minara (DMIND/Kairos) 会返回配置错误；请在 .env 中配置 Minara Cloud Key。';
       warn.hidden = false;
       return;
     }

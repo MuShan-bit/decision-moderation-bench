@@ -29,14 +29,16 @@ const CFG = {
   bamboonodeModels: ['startlux-decision-27b-autothink'],
   jevModels: ['jev-preview', 'jev-latest'],
   cloudflareModels: ['clef-omni'],
+  minaraModels: ['DMIND/Kairos'],
 };
 
 const isProviderError = (code) => (error) => error instanceof ProviderConfigError && error.code === code;
 
-test('provider 列表：dashscope + bamboonode + jev + cloudflare + mock', () => {
-  assert.deepEqual([...PROVIDER_NAMES], ['dashscope', 'bamboonode', 'jev', 'cloudflare', 'mock']);
-  // 旧配置名兼容归一，不改变对外 provider 列表
+test('provider 列表：dashscope + bamboonode + jev + cloudflare + minara + mock', () => {
+  assert.deepEqual([...PROVIDER_NAMES], ['dashscope', 'bamboonode', 'jev', 'cloudflare', 'minara', 'mock']);
+  // 旧配置名与 kairos 别名兼容归一，不改变对外 provider 列表
   assert.equal(normalizeProviderName('systemone'), 'dashscope');
+  assert.equal(normalizeProviderName('kairos'), 'minara');
 });
 
 test('providerModels 给出级联映射', () => {
@@ -45,6 +47,7 @@ test('providerModels 给出级联映射', () => {
     bamboonode: ['startlux-decision-27b-autothink'],
     jev: ['jev-preview', 'jev-latest'],
     cloudflare: ['clef-omni'],
+    minara: ['DMIND/Kairos'],
     mock: ['mock-rule-v1'],
   });
   // 未传外部模型时使用默认网关模型
@@ -52,6 +55,7 @@ test('providerModels 给出级联映射', () => {
   assert.deepEqual(providerModels({ models: ['x'] }).bamboonode, [...DEFAULT_BAMBOONODE_MODELS]);
   assert.deepEqual(providerModels({ models: ['x'] }).jev, [...DEFAULT_JEVMODEL_MODELS]);
   assert.deepEqual(providerModels({ models: ['x'] }).cloudflare, [...DEFAULT_CLOUDFLARE_MODELS]);
+  assert.deepEqual(providerModels({ models: ['x'] }).minara, ['DMIND/Kairos']);
 });
 
 test('resolveModelForProvider：缺省取该 provider 的默认模型', () => {
@@ -61,6 +65,8 @@ test('resolveModelForProvider：缺省取该 provider 的默认模型', () => {
   assert.equal(resolveModelForProvider('bamboonode', '', CFG), 'startlux-decision-27b-autothink');
   assert.equal(resolveModelForProvider('jev', '', CFG), 'jev-preview');
   assert.equal(resolveModelForProvider('cloudflare', '', CFG), 'clef-omni');
+  assert.equal(resolveModelForProvider('minara', '', CFG), 'DMIND/Kairos');
+  assert.equal(resolveModelForProvider('kairos', '', CFG), 'DMIND/Kairos');
   assert.equal(resolveModelForProvider('mock', '', CFG), MOCK_MODEL);
 });
 
@@ -71,9 +77,10 @@ test('模型即将下线标记与多模态能力声明', () => {
   assert.equal(DEPRECATED_MODELS['decision-model-preview'], previewDep);
   assert.equal(getModelDeprecation('decision-model'), null);
 
-  assert.deepEqual([...IMAGE_MODELS], ['decision-model', 'clef-omni']);
+  assert.deepEqual([...IMAGE_MODELS], ['decision-model', 'clef-omni', 'DMIND/Kairos']);
   assert.equal(isImageCapableModel('decision-model'), true);
   assert.equal(isImageCapableModel('clef-omni'), true);
+  assert.equal(isImageCapableModel('DMIND/Kairos'), true);
   assert.equal(isImageCapableModel('decision-model-preview'), false);
 
   const ga = createProvider({
@@ -132,7 +139,67 @@ test('buildDecisionEndpoint：/v1 补 /systemone，已带则不重复', () => {
     buildDecisionEndpoint('https://api.bamboonode.dev/v1/systemone'),
     'https://api.bamboonode.dev/v1/systemone',
   );
+  assert.equal(
+    buildDecisionEndpoint('https://minara.cloud'),
+    'https://minara.cloud/v1/systemone',
+  );
   assert.equal(buildDecisionEndpoint(''), '');
+});
+
+test('minara / kairos provider：System One 端点、task_profile、assets 图片格式与错误解包', async () => {
+  let capturedUrl = '';
+  let capturedBody = null;
+  const provider = createProvider({
+    provider: 'kairos',
+    apiKey: 'sk-minara-test',
+    fetchImpl: async (url, init) => {
+      capturedUrl = url;
+      capturedBody = JSON.parse(init.body);
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        text: async () =>
+          JSON.stringify({
+            model: 'kairos',
+            answers: {
+              direction: {
+                choice: 'bullish',
+                probabilities: { bullish: 0.88, bearish: 0.05, neutral: 0.07 },
+                confidence: 0.88,
+              },
+            },
+            usage: { input_tokens: 180, output_tokens: 0 },
+          }),
+      };
+    },
+  });
+  assert.equal(provider.name, 'minara');
+  assert.equal(provider.model, 'DMIND/Kairos');
+  assert.equal(provider.supportsImages, true);
+
+  const res = await provider.judge('NVDA beats earnings expectations by 20%', {
+    labelMode: 'multiclass',
+    taskSpec: {
+      question: { key: 'direction', instructions: 'Pick market direction' },
+      labels: [
+        { code: 'bullish', label: '看涨' },
+        { code: 'bearish', label: '看跌' },
+        { code: 'neutral', label: '中性' },
+      ],
+    },
+    images: [{ content_type: 'image/jpeg', base64: 'AAAA' }],
+  });
+  assert.equal(capturedUrl, 'https://minara.cloud/v1/systemone');
+  assert.equal(capturedBody.model, 'DMIND/Kairos');
+  assert.equal(capturedBody.task_profile, 'general');
+  assert.equal(capturedBody.assets?.img_1?.type, 'image');
+  assert.equal(capturedBody.assets?.img_1?.format, 'jpeg');
+  assert.equal(capturedBody.assets?.img_1?.data_base64, 'AAAA');
+  assert.equal(capturedBody.state?.image_asset, 'img_1');
+  assert.equal(capturedBody.images, undefined);
+  assert.equal(res.verdict?.label, 'bullish');
+  assert.equal(res.tokens?.total, 180);
 });
 
 test('createProvider：jev 使用官方网关 key / endpoint / 模型', () => {

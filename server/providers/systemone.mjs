@@ -76,7 +76,7 @@ export function normalizeImages(images) {
     .filter((image) => image.base64.length > 0);
 }
 
-/** 按协议格式序列化图片输入：base64（Cloudflare clef-omni）或 data-url（百炼 decision-model） */
+/** 按协议格式序列化图片输入：base64（Cloudflare clef-omni）、data-url（百炼 decision-model）或 assets（Minara / Kairos） */
 export function serializeImages(images, imageFormat = 'base64') {
   const normalized = normalizeImages(images);
   if (!normalized.length) return [];
@@ -86,6 +86,43 @@ export function serializeImages(images, imageFormat = 'base64') {
     }));
   }
   return normalized;
+}
+
+function imageMimeToFormat(contentType) {
+  const lower = String(contentType || '').toLowerCase();
+  if (lower.includes('png')) return 'png';
+  if (lower.includes('jpeg') || lower.includes('jpg')) return 'jpeg';
+  if (lower.includes('webp')) return 'webp';
+  return 'jpeg';
+}
+
+function attachMediaAndProfile(payload, text, { rawImages, images, imageFormat, taskProfile }) {
+  if (taskProfile) {
+    payload.task_profile = String(taskProfile);
+  }
+  if (!images.length) return payload;
+  if (imageFormat === 'assets') {
+    const assets = {};
+    const assetIds = [];
+    rawImages.forEach((img, idx) => {
+      const id = `img_${idx + 1}`;
+      assetIds.push(id);
+      assets[id] = {
+        type: 'image',
+        format: imageMimeToFormat(img.content_type),
+        data_base64: img.base64,
+      };
+    });
+    payload.assets = assets;
+    payload.state = {
+      image_asset: assetIds[0],
+      ...(assetIds.length > 1 ? { image_assets: assetIds } : {}),
+      context: String(text ?? ''),
+    };
+  } else {
+    payload.images = images;
+  }
+  return payload;
 }
 
 /** 后处理阈值：category 的违规类别概率 / attack / harmful 达到阈值即判为对应违规 */
@@ -102,10 +139,12 @@ export const ENSEMBLE_THRESHOLDS = Object.freeze({
  */
 export function buildSystemOnePayload(text, options = {}) {
   const imageFormat = options.imageFormat || 'base64';
-  const images = serializeImages(options.images, imageFormat);
+  const rawImages = normalizeImages(options.images);
+  const images = serializeImages(rawImages, imageFormat);
   const imageMode = images.length > 0;
+  const mediaCtx = { rawImages, images, imageFormat, taskProfile: options.taskProfile };
 
-  // 通用多分类数据集（如食品、动物品种、植物病害、卫星地物等）：按 schema.json 的 taskSpec 动态构造单选 choice 题
+  // 通用多分类数据集（如金融新闻、食品、动物品种、植物病害、卫星地物等）：按 schema.json 的 taskSpec 动态构造单选 choice 题
   if (options.labelMode === 'multiclass' && options.taskSpec && Array.isArray(options.taskSpec.labels)) {
     const qKey = String(options.taskSpec.question?.key || 'label').trim() || 'label';
     const instructions =
@@ -136,8 +175,7 @@ export function buildSystemOnePayload(text, options = {}) {
         },
       },
     };
-    if (imageMode) payload.images = images;
-    return payload;
+    return attachMediaAndProfile(payload, text, mediaCtx);
   }
 
   // 二分类数据集（如 UnsafeBench）只有 safe / unsafe，请求体只保留一个 choice 题；
@@ -159,8 +197,7 @@ export function buildSystemOnePayload(text, options = {}) {
         },
       },
     };
-    if (imageMode) payload.images = images;
-    return payload;
+    return attachMediaAndProfile(payload, text, mediaCtx);
   }
 
   const questions = {
@@ -184,8 +221,7 @@ export function buildSystemOnePayload(text, options = {}) {
     state: String(text ?? ''),
     questions,
   };
-  if (imageMode) payload.images = images;
-  return payload;
+  return attachMediaAndProfile(payload, text, mediaCtx);
 }
 
 /** 由 workspace/region 拼 endpoint */
@@ -412,6 +448,11 @@ function bodySnippet(bodyText, data) {
     ? data.errors.find((item) => typeof item?.message === 'string' && item.message.trim())
     : null;
   if (firstError) return firstError.message.trim().slice(0, 240);
+  // Minara Cloud 错误信封：{detail:{error_type, message, code, request_id}}
+  if (typeof data?.detail?.message === 'string' && data.detail.message.trim()) {
+    const prefix = data.detail.error_type ? `[${data.detail.error_type}] ` : '';
+    return `${prefix}${data.detail.message.trim()}`.slice(0, 240);
+  }
   const message = data?.error?.message ?? data?.message;
   if (typeof message === 'string' && message.trim()) return message.trim().slice(0, 240);
   return String(bodyText ?? '').slice(0, 240);
@@ -450,6 +491,7 @@ export function createSystemOneProvider(options = {}) {
   const ensemble = options.ensemble !== false;
   const supportsImages = options.supportsImages === true;
   const imageFormat = options.imageFormat || 'base64';
+  const taskProfile = options.taskProfile || null;
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   // 网关响应信封不同（如 Cloudflare REST {result,...}），由 provider 传入适配函数归一化
   const unwrap = typeof options.unwrap === 'function' ? options.unwrap : identityResponse;
@@ -479,7 +521,7 @@ export function createSystemOneProvider(options = {}) {
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify(
-          buildSystemOnePayload(text, { ensemble, model, images, imageFormat, labelMode, taskSpec }),
+          buildSystemOnePayload(text, { ensemble, model, images, imageFormat, taskProfile, labelMode, taskSpec }),
         ),
         signal: combinedSignal,
       });
@@ -501,6 +543,10 @@ export function createSystemOneProvider(options = {}) {
           } else if (name === 'cloudflare') {
             console.warn(
               `[cloudflare] 接口 404：请确认 CLOUDFLARE_ACCOUNT_ID 正确、CLOUDFLARE_API_TOKEN 具备 Workers AI 权限（Workers AI - Read/Edit），且 @cf/cloudflare/clef-omni 对当前账号可用`,
+            );
+          } else if (name === 'minara') {
+            console.warn(
+              `[minara] 接口 404：请确认 MINARA_BASE_URL 指向 https://minara.cloud/v1，且账号组已开通 DMIND/Kairos 权限`,
             );
           } else {
             console.warn(

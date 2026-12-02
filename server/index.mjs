@@ -181,7 +181,13 @@ function getProviderFor(providerName, model) {
                 accountId: cfg.cloudflareAccountId,
                 baseUrl: cfg.cloudflareBaseUrl,
               })
-            : createProvider({
+            : providerName === 'minara'
+              ? createProvider({
+                  ...common,
+                  apiKey: cfg.minaraApiKey,
+                  baseUrl: cfg.minaraBaseUrl,
+                })
+              : createProvider({
                 ...common,
                 apiKey: cfg.apiKey,
                 workspaceId: cfg.workspaceId,
@@ -254,6 +260,12 @@ function resolveProviderName(requested) {
         'MISSING_ACCOUNT_ID',
       );
     }
+  } else if (name === 'minara' && !cfg.minaraApiKey) {
+    throw new HttpError(
+      400,
+      'MINARA_API_KEY / KAIROS_API_KEY 未配置，无法使用 Minara Cloud (DMIND/Kairos)；请在 .env 中配置 Key',
+      'MISSING_API_KEY',
+    );
   }
   return name;
 }
@@ -329,6 +341,7 @@ function handleHealth(req, res) {
     jevKeyConfigured: cfg.jevApiKeyConfigured,
     cloudflareKeyConfigured: cfg.cloudflareApiTokenConfigured,
     cloudflareAccountConfigured: cfg.cloudflareAccountIdConfigured,
+    minaraKeyConfigured: cfg.minaraApiKeyConfigured,
     hasResults: hasLatestResult(cfg.resultsDir),
     uptimeMs: Math.round(process.uptime() * 1000),
   });

@@ -232,7 +232,13 @@ async function main() {
               accountId: cfg.cloudflareAccountId,
               baseUrl: cfg.cloudflareBaseUrl,
             })
-          : createProvider({
+          : providerName === 'minara'
+            ? createProvider({
+                ...providerOptions,
+                apiKey: cfg.minaraApiKey,
+                baseUrl: cfg.minaraBaseUrl,
+              })
+            : createProvider({
               ...providerOptions,
               apiKey: cfg.apiKey,
               workspaceId: cfg.workspaceId,

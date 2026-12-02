@@ -105,6 +105,41 @@ export function buildSystemOnePayload(text, options = {}) {
   const images = serializeImages(options.images, imageFormat);
   const imageMode = images.length > 0;
 
+  // 通用多分类数据集（如食品、动物品种、植物病害、卫星地物等）：按 schema.json 的 taskSpec 动态构造单选 choice 题
+  if (options.labelMode === 'multiclass' && options.taskSpec && Array.isArray(options.taskSpec.labels)) {
+    const qKey = String(options.taskSpec.question?.key || 'label').trim() || 'label';
+    const instructions =
+      String(options.taskSpec.question?.instructions || '').trim() ||
+      (imageMode
+        ? '观察这张图片，只选择一个最贴切的类别。'
+        : '阅读这段内容，只选择一个最贴切的类别。');
+    const criteria = {};
+    for (const item of options.taskSpec.labels) {
+      const code = String(typeof item === 'string' ? item : item?.code || '').trim();
+      if (!code) continue;
+      if (typeof item === 'string') {
+        criteria[code] = code;
+      } else {
+        const label = String(item.label || code).trim();
+        const desc = String(item.description || '').trim();
+        criteria[code] = desc ? `${label}：${desc}` : label;
+      }
+    }
+    const payload = {
+      model: String(options.model || DEFAULT_MODEL),
+      state: String(text ?? ''),
+      questions: {
+        [qKey]: {
+          type: 'choice',
+          instructions,
+          criteria,
+        },
+      },
+    };
+    if (imageMode) payload.images = images;
+    return payload;
+  }
+
   // 二分类数据集（如 UnsafeBench）只有 safe / unsafe，请求体只保留一个 choice 题；
   // 不再发送 category/severity/attack/harmful，避免模型被细分类别干扰。
   if (options.labelMode === 'binary') {
@@ -181,6 +216,58 @@ export function parseSystemOneResponse(data, options = {}) {
   const answers = data?.answers;
   if (!answers || typeof answers !== 'object') {
     return { verdict: null, error: '响应缺少 answers' };
+  }
+
+  // 通用多分类：按 taskSpec.question.key 与 labels 解析单选概率分布
+  if (options.labelMode === 'multiclass') {
+    const qKey = String(options.taskSpec?.question?.key || 'label').trim() || 'label';
+    const answer = answers[qKey] || Object.values(answers)[0];
+    const probabilities = answer?.probabilities;
+    if (!probabilities || typeof probabilities !== 'object') {
+      return { verdict: null, error: `响应缺少 ${qKey} 概率分布` };
+    }
+    const labelItems = Array.isArray(options.taskSpec?.labels) ? options.taskSpec.labels : [];
+    const allowedCodes = labelItems
+      .map((item) => String(typeof item === 'string' ? item : item?.code || '').trim())
+      .filter(Boolean);
+    const labelMap = new Map(
+      labelItems
+        .filter((item) => item && typeof item === 'object' && item.code)
+        .map((item) => [String(item.code).trim(), String(item.label || item.code).trim()]),
+    );
+    const allowedSet = allowedCodes.length ? new Set(allowedCodes) : null;
+    const rawChoice = typeof answer?.choice === 'string' ? answer.choice.trim() : '';
+    let choice = '';
+    if (rawChoice && (!allowedSet || allowedSet.has(rawChoice))) {
+      choice = rawChoice;
+    } else {
+      const sorted = Object.entries(probabilities)
+        .filter(([code]) => !allowedSet || allowedSet.has(code))
+        .sort((a, b) => num(b[1]) - num(a[1]));
+      choice = sorted[0]?.[0] || '';
+    }
+    if (!choice) {
+      return { verdict: null, error: `多分类选项非法：${rawChoice || '(空)'}` };
+    }
+    const prob = num(probabilities[choice], 0);
+    const confidence = Math.max(0, Math.min(1, num(answer?.confidence, prob || 0.5)));
+    const displayLabel = labelMap.get(choice) || choice;
+    return {
+      verdict: {
+        label: choice,
+        violation: 0,
+        categories: [choice],
+        severity: 0,
+        confidence: Math.round(confidence * 1000) / 1000,
+        reason: Array.from(`分类：${displayLabel}（P=${prob.toFixed(2)}）`).slice(0, 40).join(''),
+      },
+      decision: {
+        basis: 'multiclass',
+        choice,
+        probabilities,
+      },
+      error: null,
+    };
   }
 
   // 二分类：只读取 safety.choice / safety.probabilities 里的 safe、unsafe
@@ -370,7 +457,7 @@ export function createSystemOneProvider(options = {}) {
   const limiter = createLimiter(Math.max(32, Math.floor(Number(options.concurrency) || 32)));
   let notFoundHint = false;
 
-  async function requestOnce(text, { signal, images, labelMode } = {}) {
+  async function requestOnce(text, { signal, images, labelMode, taskSpec } = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       controller.abort(new Error(`请求超时（${timeoutMs}ms）`));
@@ -392,7 +479,7 @@ export function createSystemOneProvider(options = {}) {
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify(
-          buildSystemOnePayload(text, { ensemble, model, images, imageFormat, labelMode }),
+          buildSystemOnePayload(text, { ensemble, model, images, imageFormat, labelMode, taskSpec }),
         ),
         signal: combinedSignal,
       });
@@ -455,6 +542,7 @@ export function createSystemOneProvider(options = {}) {
         thresholds: options.thresholds,
         ensemble,
         labelMode,
+        taskSpec,
       });
       if (!parsed.verdict) {
         return {
@@ -515,6 +603,7 @@ export function createSystemOneProvider(options = {}) {
           signal: ctx.signal,
           images: ctx.images,
           labelMode: ctx.labelMode,
+          taskSpec: ctx.taskSpec,
         }),
       );
 

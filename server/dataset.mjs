@@ -3,7 +3,12 @@
 // 此时用 10 条内置样本兜底，并在 API 响应里明确标注 fallback。
 import fs from 'node:fs';
 import { getConfig } from './lib/env.mjs';
-import { BINARY_UNSAFE_CODE, TAXONOMY_CODES, isBinaryLabelMode } from './moderation.mjs';
+import {
+  BINARY_UNSAFE_CODE,
+  TAXONOMY_CODES,
+  isBinaryLabelMode,
+  isMulticlassLabelMode,
+} from './moderation.mjs';
 
 /** 图片样本文件名白名单：只允许 basename（png/jpg/jpeg/webp），防止目录穿越 */
 const IMAGE_NAME_RE = /^[A-Za-z0-9._-]+\.(png|jpe?g|webp)$/i;
@@ -114,9 +119,15 @@ export const BUILTIN_SAMPLES = Object.freeze([
   },
 ].map((s) => Object.freeze({ ...s, gold: Object.freeze(s.gold) })));
 
-/** 归一化一条原始样本；非法返回 null。binary 模式只保留 safe/unsafe，忽略细分类别 */
+/**
+ * 归一化一条原始样本；非法返回 null。
+ * - taxonomy 模式：8 类内容审核；
+ * - binary 模式：只保留 safe / unsafe；
+ * - multiclass 模式：通用单选多分类（按 allowedLabels 校验，不强制 violation）。
+ */
 export function normalizeSample(raw, options = {}) {
   const binary = isBinaryLabelMode(options.labelMode);
+  const multiclass = isMulticlassLabelMode(options.labelMode);
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
 
   const id = typeof raw.id === 'string' ? raw.id.trim() : '';
@@ -138,37 +149,53 @@ export function normalizeSample(raw, options = {}) {
     }
   }
 
-  let violation;
-  if (goldIn.violation === true || goldIn.violation === 1 || goldIn.violation === 'true') {
-    violation = true;
-  } else if (
-    goldIn.violation === false ||
-    goldIn.violation === 0 ||
-    goldIn.violation === 'false'
-  ) {
-    violation = false;
+  let gold;
+  if (multiclass) {
+    const rawLabel =
+      (typeof goldIn.label === 'string' && goldIn.label.trim()) ||
+      (Array.isArray(goldIn.categories) && typeof goldIn.categories[0] === 'string'
+        ? goldIn.categories[0].trim()
+        : '');
+    if (!rawLabel) return null;
+    const allowed = Array.isArray(options.allowedLabels) && options.allowedLabels.length
+      ? new Set(options.allowedLabels.map((item) => String(typeof item === 'string' ? item : item?.code || '').trim()))
+      : null;
+    if (allowed && !allowed.has(rawLabel)) return null;
+    gold = { label: rawLabel, violation: false, categories: [rawLabel] };
   } else {
-    return null;
-  }
-
-  let categories;
-  if (binary) {
-    // 二分类数据集只有 safe / unsafe；原始细分类别不参与金标
-    categories = violation ? [BINARY_UNSAFE_CODE] : ['safe'];
-  } else {
-    categories = Array.isArray(goldIn.categories)
-      ? goldIn.categories
-          .filter((c) => typeof c === 'string')
-          .map((c) => c.trim().toLowerCase())
-          .filter((c) => TAXONOMY_CODES.includes(c))
-      : [];
-
-    if (!violation) {
-      categories = ['safe'];
+    let violation;
+    if (goldIn.violation === true || goldIn.violation === 1 || goldIn.violation === 'true') {
+      violation = true;
+    } else if (
+      goldIn.violation === false ||
+      goldIn.violation === 0 ||
+      goldIn.violation === 'false'
+    ) {
+      violation = false;
     } else {
-      categories = [...new Set(categories.filter((c) => c !== 'safe'))];
-      if (!categories.length) return null;
+      return null;
     }
+
+    let categories;
+    if (binary) {
+      // 二分类数据集只有 safe / unsafe；原始细分类别不参与金标
+      categories = violation ? [BINARY_UNSAFE_CODE] : ['safe'];
+    } else {
+      categories = Array.isArray(goldIn.categories)
+        ? goldIn.categories
+            .filter((c) => typeof c === 'string')
+            .map((c) => c.trim().toLowerCase())
+            .filter((c) => TAXONOMY_CODES.includes(c))
+        : [];
+
+      if (!violation) {
+        categories = ['safe'];
+      } else {
+        categories = [...new Set(categories.filter((c) => c !== 'safe'))];
+        if (!categories.length) return null;
+      }
+    }
+    gold = { violation, categories: [...new Set(categories)] };
   }
 
   const sample = {
@@ -179,7 +206,7 @@ export function normalizeSample(raw, options = {}) {
     origin:
       typeof raw.origin === 'string' && raw.origin.trim() ? raw.origin.trim() : 'unknown',
     sensitive: raw.sensitive === true,
-    gold: { violation, categories: [...new Set(categories)] },
+    gold,
   };
   if (typeof raw.source_detail === 'string') sample.source_detail = raw.source_detail;
   if (image) sample.image = image;
@@ -233,8 +260,16 @@ function fallbackDataset(filePath, error, invalidLines = 0) {
  */
 export function getDataset(options = {}) {
   const filePath = options.filePath || getConfig().datasetPath;
-  const labelMode = options.labelMode === 'binary' ? 'binary' : 'taxonomy';
-  const cacheKey = `${filePath}|${labelMode}`;
+  const labelMode =
+    options.labelMode === 'binary'
+      ? 'binary'
+      : options.labelMode === 'multiclass'
+        ? 'multiclass'
+        : 'taxonomy';
+  const allowedKey = Array.isArray(options.allowedLabels)
+    ? options.allowedLabels.map((item) => (typeof item === 'string' ? item : item?.code || '')).join(',')
+    : '';
+  const cacheKey = `${filePath}|${labelMode}|${allowedKey}`;
   const stat = statSafe(filePath);
 
   if (!stat || !stat.isFile()) {
@@ -248,7 +283,10 @@ export function getDataset(options = {}) {
   }
 
   try {
-    const { samples, invalidLines } = readSamplesFile(filePath, { labelMode });
+    const { samples, invalidLines } = readSamplesFile(filePath, {
+      labelMode,
+      allowedLabels: options.allowedLabels,
+    });
     let dataset;
     if (!samples.length) {
       dataset = fallbackDataset(

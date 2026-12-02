@@ -22,24 +22,28 @@ export const IMAGE_PROVIDERS = Object.freeze(['dashscope', 'cloudflare']);
 export const DATASET_PROFILES = Object.freeze([
   Object.freeze({
     id: 'text',
-    name: '文本评测集',
+    domain: 'moderation',
+    name: '文本内容审核',
     kind: 'text',
     modality: 'text',
     relPath: 'data/eval/samples.jsonl',
     imagesRelPath: null,
+    schemaRelPath: null,
     providers: null,
     committed: true,
     localOnly: false,
-    description: '825 条中文文本审核样本（8 类），纯文本基线',
+    description: '825 条中文文本内容合规审核样本（8 类），纯文本基线',
     labelMode: 'taxonomy',
   }),
   Object.freeze({
     id: 'text-image',
-    name: '文本图像评测集',
+    domain: 'moderation',
+    name: '截图内容审核',
     kind: 'text-image',
     modality: 'image',
     relPath: 'data/images/samples.jsonl',
     imagesRelPath: 'data/images',
+    schemaRelPath: null,
     providers: IMAGE_PROVIDERS,
     committed: true,
     localOnly: false,
@@ -48,11 +52,13 @@ export const DATASET_PROFILES = Object.freeze([
   }),
   Object.freeze({
     id: 'unsafebench',
-    name: 'UnsafeBench 图像安全评测集',
+    domain: 'moderation',
+    name: 'UnsafeBench 图像安全',
     kind: 'unsafebench',
     modality: 'image',
     relPath: 'data/real-images/unsafebench/samples.jsonl',
     imagesRelPath: 'data/real-images/unsafebench',
+    schemaRelPath: null,
     providers: IMAGE_PROVIDERS,
     committed: false,
     localOnly: true,
@@ -61,16 +67,79 @@ export const DATASET_PROFILES = Object.freeze([
   }),
   Object.freeze({
     id: 'nsfw-image',
-    name: 'NSFW 实拍图像评测集',
+    domain: 'moderation',
+    name: 'NSFW 实拍图像审核',
     kind: 'nsfw-image',
     modality: 'image',
     relPath: 'data/real-images/samples.jsonl',
     imagesRelPath: 'data/real-images',
+    schemaRelPath: null,
     providers: IMAGE_PROVIDERS,
     committed: false,
     localOnly: true,
     description: '本地导入的真实 NSFW 等实拍图像，图片不入库',
     labelMode: 'taxonomy',
+  }),
+  // ---- 通用视觉决策基准集（HuggingFace 开源数据源，按各测评集原生分类规范配置）----
+  Object.freeze({
+    id: 'vision-food',
+    domain: 'vision-food',
+    name: '餐饮食品细粒度分类 (Food-101)',
+    kind: 'vision-food',
+    modality: 'image',
+    relPath: 'data/vision/food/samples.jsonl',
+    imagesRelPath: 'data/vision/food',
+    schemaRelPath: 'data/vision/food/schema.json',
+    providers: IMAGE_PROVIDERS,
+    committed: true,
+    localOnly: false,
+    labelMode: 'multiclass',
+    description: 'HuggingFace ethz/food101 精选 12 类高混淆餐饮菜品视觉分类（120 张）',
+  }),
+  Object.freeze({
+    id: 'vision-pets',
+    domain: 'vision-bio',
+    name: '动物品种视觉分类 (Oxford Pets)',
+    kind: 'vision-pets',
+    modality: 'image',
+    relPath: 'data/vision/pets/samples.jsonl',
+    imagesRelPath: 'data/vision/pets',
+    schemaRelPath: 'data/vision/pets/schema.json',
+    providers: IMAGE_PROVIDERS,
+    committed: true,
+    localOnly: false,
+    labelMode: 'multiclass',
+    description: 'HuggingFace timm/oxford-iiit-pet 精选 12 个猫狗品种细粒度分类（120 张）',
+  }),
+  Object.freeze({
+    id: 'vision-beans',
+    domain: 'vision-plant',
+    name: '植物叶片病害诊断 (Beans)',
+    kind: 'vision-beans',
+    modality: 'image',
+    relPath: 'data/vision/beans/samples.jsonl',
+    imagesRelPath: 'data/vision/beans',
+    schemaRelPath: 'data/vision/beans/schema.json',
+    providers: IMAGE_PROVIDERS,
+    committed: true,
+    localOnly: false,
+    labelMode: 'multiclass',
+    description: 'HuggingFace AI-Lab-Makerere/beans 官方全量 test 集，3 类植物叶片健康/病害诊断（128 张）',
+  }),
+  Object.freeze({
+    id: 'vision-eurosat',
+    domain: 'vision-remote-sensing',
+    name: '卫星遥感地物分类 (EuroSAT)',
+    kind: 'vision-eurosat',
+    modality: 'image',
+    relPath: 'data/vision/eurosat/samples.jsonl',
+    imagesRelPath: 'data/vision/eurosat',
+    schemaRelPath: 'data/vision/eurosat/schema.json',
+    providers: IMAGE_PROVIDERS,
+    committed: true,
+    localOnly: false,
+    labelMode: 'multiclass',
+    description: 'HuggingFace blanchon/EuroSat 原生 10 类 Sentinel-2 卫星遥感地物俯视分类（120 张）',
   }),
 ]);
 
@@ -96,22 +165,54 @@ export function resolveDatasetPaths(profile) {
     imagesDir: profile.imagesRelPath
       ? path.resolve(ROOT, profile.imagesRelPath)
       : path.dirname(path.resolve(ROOT, profile.relPath)),
+    schemaPath: profile.schemaRelPath ? path.resolve(ROOT, profile.schemaRelPath) : null,
   };
+}
+
+/** 读取数据集同目录的 schema.json（若存在），获取自定义分类规范与题干 */
+export function loadTaskSchema(schemaPath) {
+  if (!schemaPath || !fs.existsSync(schemaPath)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.labels) || !parsed.labels.length) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 /** 档案的公开元数据（不含绝对路径），供 API/前端展示 */
 export function publicProfile(profile, extra = {}) {
+  const schema = profile.schemaRelPath
+    ? loadTaskSchema(path.resolve(ROOT, profile.schemaRelPath))
+    : null;
+  const labelMode =
+    profile.labelMode === 'binary'
+      ? 'binary'
+      : profile.labelMode === 'multiclass'
+        ? 'multiclass'
+        : 'taxonomy';
   return {
     id: profile.id,
-    name: profile.name,
+    domain: schema?.domain || profile.domain || 'moderation',
+    name: schema?.name || profile.name,
     kind: profile.kind,
     modality: profile.modality,
-    description: profile.description,
+    description: schema?.description || profile.description,
     committed: profile.committed === true,
     localOnly: profile.localOnly === true,
     providers: profile.providers ? [...profile.providers] : null,
-    labelMode: profile.labelMode === 'binary' ? 'binary' : 'taxonomy',
-    labels: profile.labelMode === 'binary' ? ['safe', 'unsafe'] : null,
+    labelMode,
+    labels:
+      labelMode === 'binary'
+        ? ['safe', 'unsafe']
+        : schema?.labels
+          ? schema.labels
+          : null,
+    taskSpec: schema || null,
+    source: schema?.source || null,
     ...extra,
   };
 }

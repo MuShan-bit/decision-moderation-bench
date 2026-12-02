@@ -30,10 +30,19 @@ function cfgFor(filePath, imagesDir = path.dirname(filePath)) {
   };
 }
 
-test('数据集档案：text / text-image / unsafebench / nsfw-image 四个独立档案', () => {
+test('数据集档案：包含内容审核 4 套与视觉决策 4 套独立档案', () => {
   assert.deepEqual(
     DATASET_PROFILES.map((item) => item.id),
-    ['text', 'text-image', 'unsafebench', 'nsfw-image'],
+    [
+      'text',
+      'text-image',
+      'unsafebench',
+      'nsfw-image',
+      'vision-food',
+      'vision-pets',
+      'vision-beans',
+      'vision-eurosat',
+    ],
   );
   assert.equal(profileById('text').modality, 'text');
   assert.equal(profileById('text-image').modality, 'image');
@@ -42,6 +51,10 @@ test('数据集档案：text / text-image / unsafebench / nsfw-image 四个独�
   assert.equal(profileById('nsfw-image').committed, false);
   assert.equal(profileById('unsafebench').labelMode, 'binary');
   assert.equal(profileById('unsafebench').localOnly, true);
+  assert.equal(profileById('vision-food').labelMode, 'multiclass');
+  assert.equal(profileById('vision-pets').labelMode, 'multiclass');
+  assert.equal(profileById('vision-beans').labelMode, 'multiclass');
+  assert.equal(profileById('vision-eurosat').labelMode, 'multiclass');
 });
 
 test('默认数据集：按 DATASET_PATH 映射到内置档案，否则 custom', () => {

@@ -61,8 +61,68 @@ function prf(tp, fp, fn) {
   return { precision, recall, f1 };
 }
 
+function computeCalibration(validRecords) {
+  const scored = validRecords.filter(
+    (r) => r && r.prediction && Number.isFinite(Number(r.prediction.confidence)),
+  );
+  const n = scored.length;
+  if (!n) {
+    return {
+      count: 0,
+      ece: 0,
+      highConf80: { threshold: 0.8, count: 0, coverage: 0, accuracy: 0 },
+      highConf90: { threshold: 0.9, count: 0, coverage: 0, accuracy: 0 },
+    };
+  }
+  const bins = Array.from({ length: 10 }, () => ({ count: 0, confSum: 0, accSum: 0 }));
+  let c80 = 0;
+  let ok80 = 0;
+  let c90 = 0;
+  let ok90 = 0;
+
+  for (const r of scored) {
+    const conf = Math.max(0, Math.min(1, Number(r.prediction.confidence)));
+    const ok = r.correct === true ? 1 : 0;
+    const idx = Math.min(9, Math.floor(conf * 10));
+    bins[idx].count += 1;
+    bins[idx].confSum += conf;
+    bins[idx].accSum += ok;
+    if (conf >= 0.8) {
+      c80 += 1;
+      ok80 += ok;
+    }
+    if (conf >= 0.9) {
+      c90 += 1;
+      ok90 += ok;
+    }
+  }
+
+  let ece = 0;
+  for (const b of bins) {
+    if (!b.count) continue;
+    ece += (b.count / n) * Math.abs(b.accSum / b.count - b.confSum / b.count);
+  }
+
+  return {
+    count: n,
+    ece: round(ece),
+    highConf80: {
+      threshold: 0.8,
+      count: c80,
+      coverage: round(safeRate(c80, n)),
+      accuracy: round(safeRate(ok80, c80)),
+    },
+    highConf90: {
+      threshold: 0.9,
+      count: c90,
+      coverage: round(safeRate(c90, n)),
+      accuracy: round(safeRate(ok90, c90)),
+    },
+  };
+}
+
 /**
- * 计算契约第 6 节 metrics。
+ * 计算契约第 6 节 metrics（兼容 taxonomy / binary / multiclass）。
  * 口径：valid = 有合法 prediction 且无 error 的记录；accuracy/P/R/F1 只在 valid 上算。
  * parseFail = parseError=true；errors = 上游/网络错误的记录。
  */
@@ -77,23 +137,49 @@ export function computeMetrics(records, meta = {}) {
   let tn = 0;
   let fp = 0;
   let fn = 0;
+  let multiclassCorrect = 0;
 
   const latencies = [];
+  const validRecords = [];
   const tokenTotals = { prompt: 0, completion: 0, total: 0, count: 0 };
   const binaryMode = meta.labelMode === 'binary';
-  const categoryCodes = binaryMode ? [BINARY_UNSAFE_CODE] : VIOLATION_CODES;
+  const multiclassMode = meta.labelMode === 'multiclass';
+
+  let categoryCodes;
+  if (multiclassMode) {
+    const fromMeta = Array.isArray(meta.labels)
+      ? meta.labels.map((item) => String(typeof item === 'string' ? item : item?.code || '').trim()).filter(Boolean)
+      : [];
+    const seen = new Set(fromMeta);
+    for (const r of list) {
+      const g = r?.gold?.label || r?.gold?.categories?.[0];
+      const p = r?.prediction?.label || r?.prediction?.categories?.[0];
+      if (g) seen.add(String(g));
+      if (p) seen.add(String(p));
+    }
+    categoryCodes = [...seen];
+  } else {
+    categoryCodes = binaryMode ? [BINARY_UNSAFE_CODE] : VIOLATION_CODES;
+  }
+
   const categoryStats = new Map(
     categoryCodes.map((code) => [
       code,
       { tp: 0, fp: 0, fn: 0, support: 0, predicted: 0 },
     ]),
   );
+  const labelIndex = new Map(categoryCodes.map((code, i) => [code, i]));
+  const confusionGrid = multiclassMode
+    ? Array.from({ length: categoryCodes.length }, () => new Array(categoryCodes.length).fill(0))
+    : null;
   const sourceStats = new Map();
 
   for (const record of list) {
     const gold = record?.gold || {};
     const goldViolation = gold.violation === true;
     const goldCategories = Array.isArray(gold.categories) ? gold.categories : [];
+    const goldLabel =
+      (typeof gold.label === 'string' && gold.label) || goldCategories[0] || '';
 
     const source = record?.source || 'unknown';
     if (!sourceStats.has(source)) {
@@ -102,6 +188,7 @@ export function computeMetrics(records, meta = {}) {
         valid: 0,
         parseFail: 0,
         errors: 0,
+        correct: 0,
         tp: 0,
         tn: 0,
         fp: 0,
@@ -112,16 +199,28 @@ export function computeMetrics(records, meta = {}) {
     sourceStat.total += 1;
 
     // support 统计所有样本的 gold（不受预测有效性影响）
-    for (const code of new Set(goldCategories)) {
-      const stat = categoryStats.get(code);
+    if (multiclassMode) {
+      const stat = categoryStats.get(goldLabel);
       if (stat) stat.support += 1;
+    } else {
+      for (const code of new Set(goldCategories)) {
+        const stat = categoryStats.get(code);
+        if (stat) stat.support += 1;
+      }
     }
 
     const prediction = record?.prediction;
-    const predValid =
-      prediction &&
-      (prediction.violation === 0 || prediction.violation === 1) &&
-      !record?.error;
+    const predLabel =
+      (typeof prediction?.label === 'string' && prediction.label) ||
+      (Array.isArray(prediction?.categories) && prediction.categories[0]) ||
+      '';
+    const predValid = multiclassMode
+      ? Boolean(prediction && predLabel && !record?.error)
+      : Boolean(
+          prediction &&
+            (prediction.violation === 0 || prediction.violation === 1) &&
+            !record?.error,
+        );
 
     if (!predValid) {
       // parseError 优先：解析失败记录也可能带 error 说明文字
@@ -149,55 +248,67 @@ export function computeMetrics(records, meta = {}) {
       tokenTotals.count += 1;
     }
 
-    const predViolation = prediction.violation === 1;
-
-    if (goldViolation && predViolation) {
-      tp += 1;
-      sourceStat.tp += 1;
-    } else if (!goldViolation && !predViolation) {
-      tn += 1;
-      sourceStat.tn += 1;
-    } else if (!goldViolation && predViolation) {
-      fp += 1;
-      sourceStat.fp += 1;
+    if (multiclassMode) {
+      const hit = Boolean(goldLabel) && goldLabel === predLabel;
+      validRecords.push({ ...record, correct: hit });
+      if (hit) {
+        multiclassCorrect += 1;
+        sourceStat.correct += 1;
+      }
+      const gi = labelIndex.get(goldLabel);
+      const pi = labelIndex.get(predLabel);
+      if (gi !== undefined && pi !== undefined) {
+        confusionGrid[gi][pi] += 1;
+      }
+      for (const [code, stat] of categoryStats) {
+        const goldHas = goldLabel === code;
+        const predHas = predLabel === code;
+        if (goldHas && predHas) stat.tp += 1;
+        else if (goldHas) stat.fn += 1;
+        else if (predHas) stat.fp += 1;
+        if (predHas) stat.predicted += 1;
+      }
     } else {
-      fn += 1;
-      sourceStat.fn += 1;
-    }
+      const predViolation = prediction.violation === 1;
+      const hit = goldViolation === predViolation;
+      validRecords.push({ ...record, correct: hit });
+      if (hit) sourceStat.correct += 1;
 
-    const predCategories = new Set(
-      Array.isArray(prediction.categories) ? prediction.categories : [],
-    );
-    for (const [code, stat] of categoryStats) {
-      const goldHas = goldViolation && goldCategories.includes(code);
-      const predHas = predViolation && predCategories.has(code);
-      if (goldHas && predHas) stat.tp += 1;
-      else if (goldHas) stat.fn += 1;
-      else if (predHas) stat.fp += 1;
-      if (predHas) stat.predicted += 1;
+      if (goldViolation && predViolation) {
+        tp += 1;
+        sourceStat.tp += 1;
+      } else if (!goldViolation && !predViolation) {
+        tn += 1;
+        sourceStat.tn += 1;
+      } else if (!goldViolation && predViolation) {
+        fp += 1;
+        sourceStat.fp += 1;
+      } else {
+        fn += 1;
+        sourceStat.fn += 1;
+      }
+
+      const predCategories = new Set(
+        Array.isArray(prediction.categories) ? prediction.categories : [],
+      );
+      for (const [code, stat] of categoryStats) {
+        const goldHas = goldViolation && goldCategories.includes(code);
+        const predHas = predViolation && predCategories.has(code);
+        if (goldHas && predHas) stat.tp += 1;
+        else if (goldHas) stat.fn += 1;
+        else if (predHas) stat.fp += 1;
+        if (predHas) stat.predicted += 1;
+      }
     }
   }
 
-  const binaryRates = prf(tp, fp, fn);
-  const binary = {
-    total,
-    valid,
-    parseFail,
-    errors: errorCount,
-    accuracy: round(safeRate(tp + tn, valid)),
-    precision: round(binaryRates.precision),
-    recall: round(binaryRates.recall),
-    f1: round(binaryRates.f1),
-    tp,
-    tn,
-    fp,
-    fn,
-    parseSuccessRate: round(safeRate(total - parseFail, total)),
-  };
-
   const perCategory = {};
   let macroSum = 0;
+  let macroPrecSum = 0;
+  let macroRecSum = 0;
   let macroCount = 0;
+  let weightedF1Sum = 0;
+  let weightedSupport = 0;
   let microTp = 0;
   let microFp = 0;
   let microFn = 0;
@@ -217,7 +328,13 @@ export function computeMetrics(records, meta = {}) {
     };
     if (stat.support > 0 || stat.predicted > 0) {
       macroSum += rates.f1;
+      macroPrecSum += rates.precision;
+      macroRecSum += rates.recall;
       macroCount += 1;
+    }
+    if (stat.support > 0) {
+      weightedF1Sum += rates.f1 * stat.support;
+      weightedSupport += stat.support;
     }
     microTp += stat.tp;
     microFp += stat.fp;
@@ -225,6 +342,66 @@ export function computeMetrics(records, meta = {}) {
   }
 
   const micro = prf(microTp, microFp, microFn);
+  const macroF1 = round(macroCount ? macroSum / macroCount : 0);
+  const weightedF1 = round(weightedSupport ? weightedF1Sum / weightedSupport : 0);
+  const macroPrec = round(macroCount ? macroPrecSum / macroCount : 0);
+  const macroRec = round(macroCount ? macroRecSum / macroCount : 0);
+
+  const binaryRates = prf(tp, fp, fn);
+  const binary = multiclassMode
+    ? {
+        total,
+        valid,
+        parseFail,
+        errors: errorCount,
+        accuracy: round(safeRate(multiclassCorrect, valid)),
+        precision: macroPrec,
+        recall: macroRec,
+        f1: macroF1,
+        weightedF1,
+        tp: multiclassCorrect,
+        tn: 0,
+        fp: valid - multiclassCorrect,
+        fn: valid - multiclassCorrect,
+        parseSuccessRate: round(safeRate(total - parseFail, total)),
+      }
+    : {
+        total,
+        valid,
+        parseFail,
+        errors: errorCount,
+        accuracy: round(safeRate(tp + tn, valid)),
+        precision: round(binaryRates.precision),
+        recall: round(binaryRates.recall),
+        f1: round(binaryRates.f1),
+        tp,
+        tn,
+        fp,
+        fn,
+        parseSuccessRate: round(safeRate(total - parseFail, total)),
+      };
+
+  let confusionMatrix = null;
+  if (multiclassMode && confusionGrid) {
+    const topConfusions = [];
+    for (let i = 0; i < categoryCodes.length; i += 1) {
+      for (let j = 0; j < categoryCodes.length; j += 1) {
+        if (i !== j && confusionGrid[i][j] > 0) {
+          topConfusions.push({
+            gold: categoryCodes[i],
+            pred: categoryCodes[j],
+            count: confusionGrid[i][j],
+          });
+        }
+      }
+    }
+    topConfusions.sort((a, b) => b.count - a.count);
+    confusionMatrix = {
+      labels: categoryCodes,
+      matrix: confusionGrid,
+      topConfusions: topConfusions.slice(0, 12),
+    };
+  }
 
   latencies.sort((a, b) => a - b);
   const latencyCount = latencies.length;
@@ -259,16 +436,27 @@ export function computeMetrics(records, meta = {}) {
   const bySource = {};
   for (const [source, stat] of sourceStats) {
     const rates = prf(stat.tp, stat.fp, stat.fn);
-    bySource[source] = {
-      total: stat.total,
-      valid: stat.valid,
-      parseFail: stat.parseFail,
-      errors: stat.errors,
-      accuracy: round(safeRate(stat.tp + stat.tn, stat.valid)),
-      precision: round(rates.precision),
-      recall: round(rates.recall),
-      f1: round(rates.f1),
-    };
+    bySource[source] = multiclassMode
+      ? {
+          total: stat.total,
+          valid: stat.valid,
+          parseFail: stat.parseFail,
+          errors: stat.errors,
+          accuracy: round(safeRate(stat.correct, stat.valid)),
+          precision: macroPrec,
+          recall: macroRec,
+          f1: macroF1,
+        }
+      : {
+          total: stat.total,
+          valid: stat.valid,
+          parseFail: stat.parseFail,
+          errors: stat.errors,
+          accuracy: round(safeRate(stat.tp + stat.tn, stat.valid)),
+          precision: round(rates.precision),
+          recall: round(rates.recall),
+          f1: round(rates.f1),
+        };
   }
 
   const worst = list
@@ -286,10 +474,12 @@ export function computeMetrics(records, meta = {}) {
       error: record.error || null,
     }));
 
-  return {
+  const resultMetrics = {
     binary,
-    macroCategoryF1: round(macroCount ? macroSum / macroCount : 0),
+    macroCategoryF1: macroF1,
     microCategoryF1: round(micro.f1),
+    weightedCategoryF1: weightedF1,
+    calibration: computeCalibration(validRecords),
     perCategory,
     latency,
     tokens,
@@ -297,6 +487,8 @@ export function computeMetrics(records, meta = {}) {
     confusion: { tp, tn, fp, fn },
     worst,
   };
+  if (confusionMatrix) resultMetrics.confusionMatrix = confusionMatrix;
+  return resultMetrics;
 }
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -461,9 +653,11 @@ export function listResults(resultsDir = getConfig().resultsDir, { limit = 100 }
       sampleCount: Array.isArray(result.records) ? result.records.length : 0,
       datasetTotal: result.config?.datasetTotal ?? null,
       datasetId: result.config?.dataset ?? null,
+      domain: result.config?.domain ?? 'moderation',
       datasetName: result.config?.datasetName ?? null,
       datasetKind: result.config?.datasetKind ?? null,
       labelMode: result.config?.labelMode ?? null,
+      labels: result.config?.labels ?? null,
       modality: result.config?.modality ?? null,
       imageCount: result.config?.imageCount ?? null,
       limit: result.config?.limit ?? null,
@@ -475,6 +669,8 @@ export function listResults(resultsDir = getConfig().resultsDir, { limit = 100 }
       f1: b.f1 ?? 0,
       macroF1: m.macroCategoryF1 ?? 0,
       microF1: m.microCategoryF1 ?? 0,
+      weightedF1: m.weightedCategoryF1 ?? 0,
+      calibrationEce: m.calibration?.ece ?? null,
       tp: b.tp ?? 0,
       tn: b.tn ?? 0,
       fp: b.fp ?? 0,
@@ -530,13 +726,14 @@ export function listResultIds(resultsDir = getConfig().resultsDir) {
     .reverse();
 }
 
-function buildRecord(sample, response) {
+function buildRecord(sample, response, labelMode = 'taxonomy') {
   const prediction =
     response?.verdict && typeof response.verdict === 'object' ? response.verdict : null;
   const gold = {
     violation: sample.gold.violation,
     categories: [...sample.gold.categories],
   };
+  if (sample.gold.label !== undefined) gold.label = sample.gold.label;
   const record = {
     id: sample.id,
     text: sample.text,
@@ -544,8 +741,8 @@ function buildRecord(sample, response) {
     sensitive: sample.sensitive === true,
     gold,
     prediction,
-    correct: prediction ? isCorrect(gold, prediction) : false,
-    categoryHit: prediction ? isCategoryHit(gold, prediction) : false,
+    correct: prediction ? isCorrect(gold, prediction, { labelMode }) : false,
+    categoryHit: prediction ? isCategoryHit(gold, prediction, { labelMode }) : false,
     latencyMs: Math.max(0, Math.round(Number(response?.latencyMs) || 0)),
     tokens: response?.tokens ?? null,
     parseError: response?.parseError === true,
@@ -618,7 +815,13 @@ export async function runBenchmark(options = {}) {
 
   const startedAt = new Date().toISOString();
   const records = new Array(total);
-  const labelMode = options.datasetMeta?.labelMode === 'binary' ? 'binary' : 'taxonomy';
+  const labelMode =
+    options.datasetMeta?.labelMode === 'binary'
+      ? 'binary'
+      : options.datasetMeta?.labelMode === 'multiclass'
+        ? 'multiclass'
+        : 'taxonomy';
+  const taskSpec = options.datasetMeta?.taskSpec || null;
   const imageCache = new Map();
   let done = 0;
   let cursor = 0;
@@ -635,7 +838,7 @@ export async function runBenchmark(options = {}) {
       let images;
       try {
         images = sample.image ? [loadImagePayload(imagesDir, sample.image, imageCache)] : undefined;
-        response = await provider.judge(sample.text, { sample, signal, images, labelMode });
+        response = await provider.judge(sample.text, { sample, signal, images, labelMode, taskSpec });
       } catch (error) {
         if (error?.name === 'AbortError' || signal?.aborted) throw abortError(signal?.reason);
         const imageFailed = Boolean(sample.image && !images);
@@ -651,7 +854,7 @@ export async function runBenchmark(options = {}) {
         };
       }
 
-      records[index] = buildRecord(sample, response);
+      records[index] = buildRecord(sample, response, labelMode);
       done += 1;
       if (typeof onProgress === 'function') {
         try {
@@ -666,12 +869,17 @@ export async function runBenchmark(options = {}) {
   await Promise.all(Array.from({ length: poolSize }, () => worker()));
 
   const finishedAt = new Date().toISOString();
+  const labelsMeta =
+    labelMode === 'binary'
+      ? ['safe', 'unsafe']
+      : taskSpec?.labels || options.datasetMeta?.labels || null;
   const metrics = computeMetrics(records, {
     startedAt,
     finishedAt,
     provider: provider.name,
     model: provider.model,
     labelMode,
+    labels: labelsMeta,
   });
 
   const result = {
@@ -686,12 +894,14 @@ export async function runBenchmark(options = {}) {
       limit: total,
       datasetTotal,
       dataset: options.datasetMeta?.id ?? null,
+      domain: options.datasetMeta?.domain ?? taskSpec?.domain ?? 'moderation',
       datasetName: options.datasetMeta?.name ?? null,
       datasetKind: options.datasetMeta?.kind ?? null,
       modality: imageCount > 0 ? 'image' : 'text',
       imageCount,
       labelMode,
-      labels: labelMode === 'binary' ? ['safe', 'unsafe'] : null,
+      labels: labelsMeta,
+      source: options.datasetMeta?.source ?? taskSpec?.source ?? null,
     },
     datasetFallback: options.datasetFallback === true,
     records,

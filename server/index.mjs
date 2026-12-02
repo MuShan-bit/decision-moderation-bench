@@ -594,10 +594,14 @@ function handleStartBenchmark(req, res) {
           imagesDir: selection.imagesDir,
           datasetMeta: {
             id: selection.id,
+            domain: selection.domain,
             name: selection.name,
             kind: selection.kind,
             modality: selection.modality,
             labelMode: selection.labelMode,
+            labels: selection.labels,
+            taskSpec: selection.taskSpec,
+            source: selection.source,
           },
           datasetFallback: dataset.fallback === true,
           onProgress: ({ done }) => {

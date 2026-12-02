@@ -16,3 +16,4 @@ import './datasets.test.mjs';
 import './binary.test.mjs';
 import './export.test.mjs';
 import './release.test.mjs';
+import './multiclass.test.mjs';

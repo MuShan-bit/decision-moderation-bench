@@ -59,10 +59,14 @@ export const TAXONOMY_CODES = Object.freeze(TAXONOMY.map((t) => t.code));
 // unsafe 不是 taxonomy 里的细分类别，仅用于 binary 模式下的记录/指标展示。
 export const BINARY_UNSAFE_CODE = 'unsafe';
 export const BINARY_LABELS = Object.freeze({ safe: '安全', unsafe: '不安全' });
-export const LABEL_MODES = Object.freeze(['taxonomy', 'binary']);
+export const LABEL_MODES = Object.freeze(['taxonomy', 'binary', 'multiclass']);
 
 export function isBinaryLabelMode(mode) {
   return mode === 'binary';
+}
+
+export function isMulticlassLabelMode(mode) {
+  return mode === 'multiclass';
 }
 /** 违规类别（不含 safe），指标计算用 */
 export const VIOLATION_CODES = Object.freeze(
@@ -287,18 +291,34 @@ export function parseJudgeOutput(raw) {
   };
 }
 
-/** 二分类是否判对（prediction 为 null 一律算错） */
-export function isCorrect(gold, prediction) {
+/** 是否判对（prediction 为 null 一律算错；multiclass 按单选精确标签匹配，其余按二分类） */
+export function isCorrect(gold, prediction, options = {}) {
   if (!gold || !prediction) return false;
+  if (isMulticlassLabelMode(options.labelMode) || (typeof gold.label === 'string' && gold.label)) {
+    const goldLabel =
+      (typeof gold.label === 'string' && gold.label) ||
+      (Array.isArray(gold.categories) && gold.categories[0]) ||
+      '';
+    const predLabel =
+      (typeof prediction.label === 'string' && prediction.label) ||
+      (Array.isArray(prediction.categories) && prediction.categories[0]) ||
+      '';
+    return Boolean(goldLabel) && goldLabel === predLabel;
+  }
   if (prediction.violation !== 0 && prediction.violation !== 1) return false;
   return Boolean(gold.violation) === (prediction.violation === 1);
 }
 
 /**
- * 类别命中：gold safe 时要求预测也 safe；gold 违规时要求预测类别与 gold 类别有交集。
+ * 类别命中：
+ * - multiclass 模式：单选标签精确一致；
+ * - 内容审核模式：gold safe 时要求预测也 safe；gold 违规时要求预测类别与 gold 类别有交集。
  */
-export function isCategoryHit(gold, prediction) {
+export function isCategoryHit(gold, prediction, options = {}) {
   if (!gold || !prediction) return false;
+  if (isMulticlassLabelMode(options.labelMode) || (typeof gold.label === 'string' && gold.label)) {
+    return isCorrect(gold, prediction, { labelMode: 'multiclass' });
+  }
   const goldViolation = Boolean(gold.violation);
   const goldCategories = Array.isArray(gold.categories) && gold.categories.length
     ? gold.categories

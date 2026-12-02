@@ -155,6 +155,23 @@ export function createMockProvider(options = {}) {
     let verdict = classify(content);
     verdict = withSimulatedErrors(verdict, seed, Boolean(ctx.sample?.id));
 
+    // 通用多分类模式：确定性输出 taskSpec.labels 中的有效标签，用于离线演示与单测
+    if (ctx.labelMode === 'multiclass' && Array.isArray(ctx.taskSpec?.labels) && ctx.taskSpec.labels.length) {
+      const items = ctx.taskSpec.labels;
+      const picked = items[seed % items.length];
+      const code = String(typeof picked === 'string' ? picked : picked.code);
+      const label = String(typeof picked === 'string' ? picked : picked.label || code);
+      verdict = {
+        label,
+        violation: 0,
+        categories: [code],
+        severity: 0,
+        confidence: Math.round((0.55 + ((seed % 40) / 100)) * 1000) / 1000,
+        reason: `模拟多分类：${label}`.slice(0, 40),
+      };
+      verdict.label = code;
+    }
+
     // 二分类数据集只需要 safe / unsafe；细分类别仅用于 mock 内部规则
     if (ctx.labelMode === 'binary') {
       verdict = {

@@ -14,6 +14,7 @@ import {
   DATASET_PROFILES,
   DEFAULT_DATASET_ID,
   IMAGE_PROVIDERS,
+  loadTaskSchema,
   profileById,
   profileByDatasetPath,
   publicProfile,
@@ -41,12 +42,14 @@ function inferModality(samples) {
 function summarize(selection) {
   return {
     id: selection.id,
+    domain: selection.domain || 'moderation',
     name: selection.name,
     kind: selection.kind,
     modality: selection.modality,
     description: selection.description,
     labelMode: selection.labelMode,
     labels: selection.labels ? [...selection.labels] : null,
+    source: selection.source || null,
     committed: selection.committed === true,
     localOnly: selection.localOnly === true,
     providers: selection.providers ? [...selection.providers] : null,
@@ -73,30 +76,72 @@ function unavailableHint(id) {
   if (id === 'unsafebench') {
     return '先运行 python3 scripts/prepare_unsafebench.py --parquet data/raw/unsafebench/data/test-00000-of-00001.parquet 生成本地二分类图像集（图片不入库）';
   }
+  if (String(id).startsWith('vision-')) {
+    return `先运行 python3 scripts/prepare_hf_vision.py --dataset ${id} 从 HuggingFace 拉取并生成测评集`;
+  }
   return '请检查 DATASET_PATH / DATASET 配置';
 }
 
-/** 基于档案或自定义路径构造一个选择对象（不加载样本） */
-function buildSelection(cfg, { id, name, kind, modality, description, providers, path: filePath, imagesDir, committed, localOnly, labelMode }) {
+/** 基于档案或自定义路径构造一个选择对象（自动探测同目录 schema.json） */
+function buildSelection(
+  cfg,
+  {
+    id,
+    domain,
+    name,
+    kind,
+    modality,
+    description,
+    providers,
+    path: filePath,
+    imagesDir,
+    committed,
+    localOnly,
+    labelMode,
+    taskSpec,
+    labels,
+    source,
+  },
+) {
+  const autoSchema =
+    taskSpec || (filePath ? loadTaskSchema(path.join(path.dirname(filePath), 'schema.json')) : null);
+  const resolvedLabelMode =
+    labelMode === 'binary'
+      ? 'binary'
+      : labelMode === 'multiclass' || autoSchema?.labelMode === 'multiclass'
+        ? 'multiclass'
+        : 'taxonomy';
+  const resolvedLabels =
+    resolvedLabelMode === 'binary'
+      ? ['safe', 'unsafe']
+      : autoSchema?.labels || labels || null;
+
   const available = Boolean(filePath) && fs.existsSync(filePath);
   let dataset = null;
   if (available) {
-    dataset = getDataset({ filePath, labelMode });
+    dataset = getDataset({
+      filePath,
+      labelMode: resolvedLabelMode,
+      allowedLabels: resolvedLabelMode === 'multiclass' ? resolvedLabels : null,
+    });
     // 文件存在但坏行全被跳过时 getDataset 会回退到内置样本：此时视为不可用
     if (dataset.fallback || !dataset.samples.length) dataset = null;
   }
   const usable = Boolean(dataset);
   const samples = usable ? dataset.samples : [];
-  const resolvedModality = modality || inferModality(samples);
+  const resolvedModality = modality || autoSchema?.modality || inferModality(samples);
   const resolvedProviders = providers || (resolvedModality === 'image' ? [...IMAGE_PROVIDERS] : null);
   return {
     id,
-    name,
+    domain: domain || autoSchema?.domain || 'moderation',
+    name: autoSchema?.name || name,
     kind,
     modality: resolvedModality,
-    description,
-    labelMode: labelMode === 'binary' ? 'binary' : 'taxonomy',
-    labels: labelMode === 'binary' ? ['safe', 'unsafe'] : null,
+    description: autoSchema?.description || description,
+    labelMode: resolvedLabelMode,
+    labels: resolvedLabels,
+    taskSpec: autoSchema || null,
+    source: source || autoSchema?.source || null,
     providers: resolvedProviders,
     committed: committed === true,
     localOnly: localOnly === true,

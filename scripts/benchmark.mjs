@@ -255,7 +255,13 @@ async function main() {
     }
     console.log(`样本       : ${total} / ${dataset.samples.length}（并发 ${concurrency}）`);
     console.log(
-      `数据集     : ${selection.id} · ${selection.name}（${selection.kind} / ${selection.labelMode === 'binary' ? 'safe-unsafe 二分类' : '细分类别'}）`,
+      `数据集     : ${selection.id} · ${selection.name}（${selection.kind} / ${
+        selection.labelMode === 'binary'
+          ? 'safe-unsafe 二分类'
+          : selection.labelMode === 'multiclass'
+            ? `多分类 ${selection.labels?.length || 0} 类`
+            : '细分类别'
+      }）`,
     );
     console.log(
       `数据集路径 : ${
@@ -284,10 +290,14 @@ async function main() {
     imagesDir,
     datasetMeta: {
       id: selection.id,
+      domain: selection.domain,
       name: selection.name,
       kind: selection.kind,
       modality: selection.modality,
       labelMode: selection.labelMode,
+      labels: selection.labels,
+      taskSpec: selection.taskSpec,
+      source: selection.source,
     },
     datasetFallback: dataset.fallback === true,
     takenRunIds: new Set([runId]),
@@ -319,7 +329,9 @@ async function main() {
     `样本 ${binary.total} | 有效 ${binary.valid} | 解析失败 ${binary.parseFail} | 调用错误 ${binary.errors}`,
   );
   console.log(
-    `TP ${binary.tp} / TN ${binary.tn} / FP ${binary.fp} / FN ${binary.fn} | macroF1 ${metrics.macroCategoryF1} | microF1 ${metrics.microCategoryF1}`,
+    `TP ${binary.tp} / TN ${binary.tn} / FP ${binary.fp} / FN ${binary.fn} | macroF1 ${metrics.macroCategoryF1} | microF1 ${metrics.microCategoryF1}${
+      metrics.calibration ? ` | ECE ${metrics.calibration.ece}` : ''
+    }`,
   );
   console.log(
     `延迟 mean ${formatMs(latency.mean)} p50 ${formatMs(latency.p50)} p90 ${formatMs(

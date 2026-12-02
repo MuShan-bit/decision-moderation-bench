@@ -76,6 +76,10 @@ export function buildSuiteMatrix(cfg, options = {}) {
       datasetArg: 'data/images/text_baseline.jsonl',
       concurrency,
     })),
+    ...imageModels.map((m) => ({ ...m, dataset: 'vision-food', datasetArg: 'vision-food', concurrency })),
+    ...imageModels.map((m) => ({ ...m, dataset: 'vision-pets', datasetArg: 'vision-pets', concurrency })),
+    ...imageModels.map((m) => ({ ...m, dataset: 'vision-beans', datasetArg: 'vision-beans', concurrency })),
+    ...imageModels.map((m) => ({ ...m, dataset: 'vision-eurosat', datasetArg: 'vision-eurosat', concurrency })),
     ...imageModels.map((m) => ({
       ...m,
       dataset: 'unsafebench',

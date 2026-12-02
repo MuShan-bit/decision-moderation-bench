@@ -187,3 +187,55 @@ test('resultToHtml / compareToHtml：生成自包含 HTML 与内联 SVG 并支�
   assert.match(cmpHtml, /<svg /);
   assert.match(cmpHtml, /v2026\.12\.01/);
 });
+
+test('multiclass 报告导出：动态标签名、Top Confusions 与校准 ECE', () => {
+  const multi = sampleResult({
+    runId: 'bench-20261202-090000',
+    config: {
+      concurrency: 4,
+      limit: 120,
+      datasetTotal: 120,
+      dataset: 'vision-food',
+      datasetName: '视觉决策 · 餐饮食品分类 (Food-101)',
+      domain: 'vision-food',
+      modality: 'image',
+      imageCount: 120,
+      labelMode: 'multiclass',
+      labels: [
+        { code: 'ramen', label: '拉面', color: '#fb923c' },
+        { code: 'pho', label: '越南河粉', color: '#38bdf8' },
+      ],
+    },
+    metrics: {
+      ...sampleResult().metrics,
+      weightedCategoryF1: 0.91,
+      perCategory: {
+        ramen: { precision: 0.9, recall: 0.9, f1: 0.9, support: 10, predicted: 10 },
+        pho: { precision: 0.92, recall: 0.92, f1: 0.92, support: 10, predicted: 10 },
+      },
+      confusionMatrix: {
+        labels: ['ramen', 'pho'],
+        matrix: { ramen: { ramen: 9, pho: 1 }, pho: { ramen: 1, pho: 9 } },
+        topConfusions: [{ gold: 'ramen', pred: 'pho', count: 1 }],
+      },
+      calibration: {
+        count: 20,
+        ece: 0.042,
+        highConf80: { count: 18, accuracy: 0.94, coverage: 0.9 },
+        highConf90: { count: 15, accuracy: 0.96, coverage: 0.75 },
+      },
+    },
+  });
+
+  const md = resultToMarkdown(multi);
+  assert.match(md, /Top Confusions/);
+  assert.match(md, /拉面 \(ramen\)/);
+  assert.match(md, /越南河粉 \(pho\)/);
+
+  const html = resultToHtml(multi);
+  assert.match(html, /Top-1 Accuracy/);
+  assert.match(html, /Calibration ECE/);
+  assert.match(html, /0\.042/);
+  assert.match(html, /Top Confusions/);
+  assert.match(html, /拉面 \(ramen\)/);
+});

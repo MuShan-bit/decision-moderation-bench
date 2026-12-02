@@ -142,15 +142,58 @@ import {
     return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   }
 
-  function catLabel(code) {
-    if (code === 'unsafe') return '不安全（二分类）';
+  function activeLabelDefs(result = state.result) {
+    if (Array.isArray(result?.config?.labels) && result.config.labels.length) {
+      return result.config.labels;
+    }
+    return null;
+  }
+
+  function findLabelDef(code, runs = null) {
+    const active = activeLabelDefs();
+    if (active) {
+      const hit = active.find((item) => item && item.code === code);
+      if (hit) return hit;
+    }
+    if (Array.isArray(runs)) {
+      for (const run of runs) {
+        if (Array.isArray(run?.labels)) {
+          const hit = run.labels.find((item) => item && item.code === code);
+          if (hit) return hit;
+        }
+      }
+    }
+    for (const run of state.historyCache.values()) {
+      if (Array.isArray(run?.labels)) {
+        const hit = run.labels.find((item) => item && item.code === code);
+        if (hit) return hit;
+      }
+    }
     const item = (state.categories || []).find((c) => c.code === code);
-    return item ? item.label : code;
+    return item || null;
+  }
+
+  function catLabel(code, runs = null) {
+    const def = findLabelDef(code, runs);
+    if (def?.label) return def.label;
+    if (code === 'unsafe') return '不安全（二分类）';
+    return code;
+  }
+
+  function catColor(code, index = 0, runs = null) {
+    if (CAT_COLORS[code]) return CAT_COLORS[code];
+    const def = findLabelDef(code, runs);
+    if (def?.color) return def.color;
+    return RUN_COLORS[index % RUN_COLORS.length];
   }
 
   function chip(code) {
-    const node = el('span', `chip ${code}`, catLabel(code));
-    node.title = `${catLabel(code)}（${code}）`;
+    const label = catLabel(code);
+    const node = el('span', `chip ${CAT_COLORS[code] ? code : 'custom'}`, label);
+    if (!CAT_COLORS[code]) {
+      node.style.setProperty('--cat', catColor(code));
+    }
+    node.title = `${label}（${code}）`;
     return node;
   }
 
@@ -434,6 +477,10 @@ import {
     if (meta && meta.labelMode === 'binary') {
       warn.textContent = `数据集「${meta.name}」为 safe/unsafe 二分类评测集：请求体只包含 safe、unsafe 两个选项，不发送细分类别。${providerNote}`;
       warn.hidden = false;
+    } else if (meta && meta.labelMode === 'multiclass') {
+      const clsCount = Array.isArray(meta.labels) ? meta.labels.length : '';
+      warn.textContent = `数据集「${meta.name}」为多分类视觉决策评测集${clsCount ? `（${clsCount} 类）` : ''}：按该数据集 schema.json 规范进行 Top-1 分类与置信度校准测评。${providerNote}`;
+      warn.hidden = false;
     } else if (providerNote) {
       warn.textContent = `数据集「${meta.name}」为图像评测集，${providerNote}选择其他 provider 或纯文本模型会被后端拒绝。`;
       warn.hidden = false;
@@ -563,21 +610,41 @@ import {
     const b = m.binary || {};
     const lat = m.latency || {};
     const tokens = m.tokens || {};
+    const cal = m.calibration || null;
+    const isMulti = result.config?.labelMode === 'multiclass';
     const acc = Number(b.accuracy) || 0;
     const accAccent = acc >= 0.8 ? 'ok' : acc >= 0.6 ? 'warn' : 'danger';
 
-    const cards = [
-      kpiCard('准确率 Accuracy', fmtPct(b.accuracy), `有效 ${b.valid ?? 0} / ${b.total ?? 0} 条`, accAccent),
-      kpiCard('精确率 Precision', fmtPct(b.precision), `TP ${b.tp ?? 0} · FP ${b.fp ?? 0}`, 'cyan'),
-      kpiCard('召回率 Recall', fmtPct(b.recall), `FN ${b.fn ?? 0} 条漏判`, 'warn'),
-      kpiCard('F1', fmtPct(b.f1), `macroF1 ${fmtPct(m.macroCategoryF1)}`, 'violet'),
+    const cards = isMulti
+      ? [
+          kpiCard('Top-1 准确率', fmtPct(b.accuracy), `有效 ${b.valid ?? 0} / ${b.total ?? 0} 条`, accAccent),
+          kpiCard('Macro Precision', fmtPct(b.precision), `${result.config?.labels?.length || Object.keys(m.perCategory || {}).length} 类宏平均`, 'cyan'),
+          kpiCard('Macro Recall', fmtPct(b.recall), `Weighted F1 ${fmtPct(m.weightedCategoryF1 ?? b.f1)}`, 'warn'),
+          kpiCard('Macro F1', fmtPct(m.macroCategoryF1 ?? b.f1), `microF1 ${fmtPct(m.microCategoryF1)}`, 'violet'),
+        ]
+      : [
+          kpiCard('准确率 Accuracy', fmtPct(b.accuracy), `有效 ${b.valid ?? 0} / ${b.total ?? 0} 条`, accAccent),
+          kpiCard('精确率 Precision', fmtPct(b.precision), `TP ${b.tp ?? 0} · FP ${b.fp ?? 0}`, 'cyan'),
+          kpiCard('召回率 Recall', fmtPct(b.recall), `FN ${b.fn ?? 0} 条漏判`, 'warn'),
+          kpiCard('F1', fmtPct(b.f1), `macroF1 ${fmtPct(m.macroCategoryF1)}`, 'violet'),
+        ];
+
+    if (cal && cal.count > 0 && cal.ece !== null && cal.ece !== undefined) {
+      const eceAccent = cal.ece <= 0.08 ? 'ok' : cal.ece <= 0.18 ? 'warn' : 'danger';
+      const hi90 = cal.highConf90 && cal.highConf90.count > 0
+        ? `≥0.9 准 ${fmtPct(cal.highConf90.accuracy)} · 覆盖 ${fmtPct(cal.highConf90.coverage)}`
+        : `有效置信度 ${cal.count} 条`;
+      cards.push(kpiCard('校准误差 ECE', fmtNum(cal.ece, 3), hi90, eceAccent));
+    }
+
+    cards.push(
       kpiCard('解析成功率', fmtPct(b.parseSuccessRate), `解析失败 ${b.parseFail ?? 0} 条`, 'cyan'),
       kpiCard('P50 延迟', fmtMs(lat.p50), `均值 ${fmtMs(lat.mean)}`),
       kpiCard('P95 延迟', fmtMs(lat.p95), `P99 ${fmtMs(lat.p99)}`),
       kpiCard('吞吐', `${fmtNum(lat.throughputRps, 1)} req/s`, `总耗时 ${fmtDuration(lat.totalWallMs)}`, 'violet'),
       kpiCard('Tokens', fmtNum(tokens.total), `平均 ${fmtNum(tokens.avgTotal, 0)} / 条`),
       kpiCard('调用错误', `${b.errors ?? 0}`, `样本 ${b.total ?? 0} 条 · 模拟 ${result.simulated ? '是' : '否'}`, (b.errors || 0) > 0 ? 'warn' : 'ok'),
-    ];
+    );
     for (const card of cards) kpiGrid.appendChild(card);
 
     renderResultMeta(result);
@@ -588,11 +655,16 @@ import {
     if (!wrap) return;
     wrap.textContent = '';
     const modelDep = modelDeprecation(result.model);
+    const labelModeText = result.config?.labelMode === 'binary'
+      ? 'safe / unsafe 二分类'
+      : result.config?.labelMode === 'multiclass'
+        ? `多分类决策（${result.config?.labels?.length || Object.keys(result.metrics?.perCategory || {}).length} 类）`
+        : '细分类别';
     const items = [
       ['run', result.runId],
       ['数据集', result.config?.datasetName || result.config?.dataset
         || ((Number(result.config?.imageCount) || 0) > 0 ? 'text-image（旧结果）' : '—')],
-      ['判定', result.config?.labelMode === 'binary' ? 'safe / unsafe 二分类' : '细分类别'],
+      ['判定', labelModeText],
       ['模型', `${result.provider} · ${result.model}${modelDep ? `（${modelDep.label || '即将下线'}）` : ''}`],
       ['并发', String(result.config?.concurrency ?? '—')],
       ['样本', String(result.config?.limit ?? '—')],
@@ -715,9 +787,11 @@ import {
     if (!rows.length) return chartEmpty(target, '没有分类别指标');
 
     const rowH = 34;
-    const W = 640;
+    const W = 680;
     const H = Math.max(120, rows.length * rowH + 30);
-    const M = { left: 92, right: 138, top: 12, bottom: 10 };
+    const maxNameLen = Math.max(...rows.map((r) => catLabel(r.code).length), 4);
+    const leftMargin = Math.min(180, Math.max(96, maxNameLen * 11 + 24));
+    const M = { left: leftMargin, right: 138, top: 12, bottom: 10 };
     const plotW = W - M.left - M.right;
     const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '分类别 F1' });
     target.textContent = '';
@@ -726,7 +800,7 @@ import {
     rows.forEach((row, index) => {
       const y = M.top + index * rowH;
       const f1 = Math.max(0, Math.min(1, Number(row.f1) || 0));
-      const color = CAT_COLORS[row.code] || '#94a3b8';
+      const color = catColor(row.code, index);
       root.appendChild(svg('text', { x: M.left - 10, y: y + 18, 'text-anchor': 'end' }, catLabel(row.code)));
       root.appendChild(svg('rect', { x: M.left, y: y + 8, width: plotW, height: 12, rx: 6, fill: 'rgba(148,163,184,0.14)' }));
       root.appendChild(svg('rect', {
@@ -755,6 +829,95 @@ import {
     const target = $('confusionMatrix');
     const legend = $('confusionLegend');
     if (!target) return;
+    target.textContent = '';
+
+    const cmMulti = result.metrics?.confusionMatrix;
+    if (result.config?.labelMode === 'multiclass' && cmMulti && Array.isArray(cmMulti.labels) && cmMulti.labels.length) {
+      const labels = cmMulti.labels;
+      const matrix = cmMulti.matrix || {};
+      let maxCell = 1;
+      for (const g of labels) {
+        for (const p of labels) {
+          maxCell = Math.max(maxCell, Number(matrix[g]?.[p]) || 0);
+        }
+      }
+
+      const wrap = el('div', 'cm-multi-wrap');
+      const table = el('table', 'cm-multi-table');
+      const thead = el('thead');
+      const hRow = el('tr');
+      hRow.appendChild(el('th', 'cm-multi-corner', '金标 \\ 预测'));
+      labels.forEach((code, idx) => {
+        const th = el('th', '', `${idx + 1}`);
+        th.title = `${catLabel(code)} (${code})`;
+        hRow.appendChild(th);
+      });
+      thead.appendChild(hRow);
+      table.appendChild(thead);
+
+      const tbody = el('tbody');
+      labels.forEach((goldCode, rIdx) => {
+        const tr = el('tr');
+        const rowHead = el('th', 'cm-multi-row-head', `${rIdx + 1}. ${catLabel(goldCode)}`);
+        rowHead.title = `${catLabel(goldCode)} (${goldCode})`;
+        tr.appendChild(rowHead);
+        labels.forEach((predCode) => {
+          const val = Number(matrix[goldCode]?.[predCode]) || 0;
+          const isDiag = goldCode === predCode;
+          const td = el('td', isDiag ? 'diag' : val > 0 ? 'off' : 'zero', val > 0 ? String(val) : '·');
+          td.title = `金标 ${catLabel(goldCode)} → 预测 ${catLabel(predCode)}：${val} 条`;
+          if (val > 0) {
+            const intensity = Math.min(1, val / maxCell);
+            td.style.background = isDiag
+              ? `rgba(52, 211, 153, ${(0.14 + intensity * 0.44).toFixed(3)})`
+              : `rgba(248, 113, 113, ${(0.16 + intensity * 0.48).toFixed(3)})`;
+          }
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      target.appendChild(wrap);
+
+      const topConf = Array.isArray(cmMulti.topConfusions) ? cmMulti.topConfusions.slice(0, 6) : [];
+      if (topConf.length) {
+        const confWrap = el('div', 'cm-top-confusions');
+        confWrap.appendChild(el('span', 'cm-conf-title', 'Top 混淆：'));
+        for (const item of topConf) {
+          const chipNode = el(
+            'span',
+            'cm-conf-chip',
+            `${catLabel(item.gold)} → ${catLabel(item.pred)} (${item.count})`,
+          );
+          chipNode.title = `${item.gold} → ${item.pred}: ${item.count}`;
+          confWrap.appendChild(chipNode);
+        }
+        target.appendChild(confWrap);
+      }
+
+      if (legend) {
+        legend.textContent = '';
+        const b = result.metrics?.binary || {};
+        const cal = result.metrics?.calibration;
+        const items = [
+          ['类别数', labels.length],
+          ['Top-1', fmtPct(b.accuracy)],
+          ['Macro F1', fmtPct(result.metrics?.macroCategoryF1)],
+        ];
+        if (cal && cal.count > 0 && cal.ece !== null && cal.ece !== undefined) {
+          items.push(['ECE', fmtNum(cal.ece, 3)]);
+        }
+        for (const [label, value] of items) {
+          const node = el('span');
+          node.appendChild(el('b', '', label));
+          node.appendChild(document.createTextNode(` ${value}`));
+          legend.appendChild(node);
+        }
+      }
+      return;
+    }
+
     const c = result.metrics?.confusion || {};
     const tp = Number(c.tp) || 0;
     const tn = Number(c.tn) || 0;
@@ -771,7 +934,6 @@ import {
     grid.appendChild(el('div', 'cm-row-head', '实际正常'));
     grid.appendChild(cmCell(fp, 'wrong', 'FP 误判'));
     grid.appendChild(cmCell(tn, 'correct', 'TN 正确'));
-    target.textContent = '';
     target.appendChild(grid);
 
     if (legend) {
@@ -957,10 +1119,12 @@ import {
       card.appendChild(box);
     } else if (isImage) {
       imageNode = el('img', `sample-image${masked ? ' is-masked' : ''}`);
+      const datasetId = state.resultDatasetId || state.datasetId;
       if (state.mode === 'static') {
-        imageNode.src = `./images/${encodeURIComponent(imageName)}`;
+        imageNode.src = datasetId && datasetId !== 'text-image'
+          ? `./images/${encodeURIComponent(datasetId)}/${encodeURIComponent(imageName)}`
+          : `./images/${encodeURIComponent(imageName)}`;
       } else {
-        const datasetId = state.resultDatasetId || state.datasetId;
         const query = datasetId ? `?dataset=${encodeURIComponent(datasetId)}` : '';
         imageNode.src = `/api/images/${encodeURIComponent(imageName)}${query}`;
       }
@@ -1019,8 +1183,9 @@ import {
     card.appendChild(predBlock);
 
     const meta = el('div', 'sample-meta');
+    const isMulti = state.result?.config?.labelMode === 'multiclass';
     if (pred) {
-      meta.appendChild(kv('严重度', String(pred.severity ?? '—')));
+      if (!isMulti) meta.appendChild(kv('严重度', String(pred.severity ?? '—')));
       meta.appendChild(kv('置信度', fmtNum(pred.confidence, 2)));
       if (pred.reason) meta.appendChild(kv('理由', pred.reason));
     }
@@ -1424,8 +1589,9 @@ import {
     renderCompare();
   }
 
-  function compareMetricRows() {
-    return [
+  function compareMetricRows(runs = []) {
+    const hasEce = runs.some((run) => typeof run.calibrationEce === 'number' && Number.isFinite(run.calibrationEce));
+    const rows = [
       { label: '样本数', get: (run) => Number(run.sampleCount) || 0, format: (v) => fmtNum(v), best: null },
       { label: '并发', get: (run) => Number(run.concurrency) || 0, format: (v) => (v ? String(v) : '—'), best: null },
       { label: '准确率', get: (run) => Number(run.accuracy) || 0, format: (v) => fmtPct(v, 2), best: 'max' },
@@ -1433,6 +1599,16 @@ import {
       { label: '召回率', get: (run) => Number(run.recall) || 0, format: (v) => fmtPct(v, 2), best: 'max' },
       { label: 'F1', get: (run) => Number(run.f1) || 0, format: (v) => fmtPct(v, 2), best: 'max' },
       { label: 'macro-F1', get: (run) => Number(run.macroF1) || 0, format: (v) => fmtNum(v, 3), best: 'max' },
+    ];
+    if (hasEce) {
+      rows.push({
+        label: '校准误差 ECE',
+        get: (run) => (typeof run.calibrationEce === 'number' ? run.calibrationEce : NaN),
+        format: (v) => (Number.isFinite(v) ? fmtNum(v, 3) : '—'),
+        best: 'min',
+      });
+    }
+    rows.push(
       { label: 'P50 延迟', get: (run) => Number(run.p50) || 0, format: (v) => fmtMs(v), best: 'min' },
       { label: 'P95 延迟', get: (run) => Number(run.p95) || 0, format: (v) => fmtMs(v), best: 'min' },
       { label: '吞吐', get: (run) => Number(run.throughputRps) || 0, format: (v) => `${fmtNum(v, 2)} req/s`, best: 'max' },
@@ -1440,7 +1616,8 @@ import {
       { label: 'Tokens 总量', get: (run) => Number(run.tokensTotal) || 0, format: (v) => fmtNum(v), best: null },
       { label: '调用错误', get: (run) => Number(run.errors) || 0, format: (v) => String(v), best: null },
       { label: '完成时间', get: (run) => run.finishedAt || '', format: (v) => (v ? fmtTime(v) : '—'), best: null },
-    ];
+    );
+    return rows;
   }
 
   function renderCompareTable(runs) {
@@ -1466,7 +1643,7 @@ import {
     table.appendChild(thead);
 
     const tbody = el('tbody');
-    for (const metric of compareMetricRows()) {
+    for (const metric of compareMetricRows(runs)) {
       const tr = el('tr');
       tr.appendChild(el('td', '', metric.label));
       const values = runs.map((run) => metric.get(run));
@@ -1652,7 +1829,7 @@ import {
     const tbody = el('tbody');
     for (const code of codes) {
       const tr = el('tr');
-      tr.appendChild(el('td', '', catLabel(code)));
+      tr.appendChild(el('td', '', catLabel(code, runs)));
       tr.appendChild(el('td', '', String(supportOf(runs[0], code))));
       const f1Values = runs.map((run) => Number(run.perCategory?.[code]?.f1));
       const best = Math.max(...f1Values.filter((v) => Number.isFinite(v)), -1);
@@ -1722,6 +1899,25 @@ import {
     state.resultDatasetId = result.config?.dataset
       || ((Number(result.config?.imageCount) || 0) > 0 ? 'text-image' : null);
     state.page = 1;
+    // 动态刷新样本类别筛选器 & 隐藏非审核多分类数据集下的违规/正常按钮
+    const isMulti = result.config?.labelMode === 'multiclass';
+    populateCategoryFilter(result.config?.labels);
+    const vf = $('verdictFilter');
+    if (vf) {
+      for (const btn of vf.querySelectorAll('button[data-filter]')) {
+        const f = btn.dataset.filter;
+        const hide = isMulti && (f === 'violation' || f === 'safe');
+        btn.hidden = hide;
+      }
+      if (isMulti && (state.filter === 'violation' || state.filter === 'safe')) {
+        state.filter = 'all';
+        for (const btn of vf.querySelectorAll('button[data-filter]')) {
+          const active = btn.dataset.filter === 'all';
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+      }
+    }
     renderOverview(result);
     if ($('chartGrid')) $('chartGrid').hidden = false;
     renderLatencyChart(result);
@@ -2579,7 +2775,7 @@ import {
     if (showToasts) showToast('已刷新配置与最新结果', 'success', 2200);
   }
 
-  function populateCategoryFilter() {
+  function populateCategoryFilter(customLabels = null) {
     const select = $('categoryFilter');
     if (!select) return;
     const current = select.value || 'all';
@@ -2587,7 +2783,8 @@ import {
     const all = el('option', '', '全部类别');
     all.value = 'all';
     select.appendChild(all);
-    for (const item of state.categories) {
+    const list = Array.isArray(customLabels) && customLabels.length ? customLabels : state.categories;
+    for (const item of list) {
       const option = el('option', '', `${item.label}（${item.code}）`);
       option.value = item.code;
       select.appendChild(option);

@@ -137,9 +137,11 @@ export function normalizeRunSummary(input) {
     startedAt: input.startedAt || null,
     finishedAt: input.finishedAt || null,
     datasetId,
+    domain: cfg.domain || input.domain || 'moderation',
     datasetName,
     modality,
     labelMode: cfg.labelMode || input.labelMode || (datasetId === 'unsafebench' ? 'binary' : 'taxonomy'),
+    labels: Array.isArray(cfg.labels) ? cfg.labels : Array.isArray(input.labels) ? input.labels : null,
     imageCount: Number(cfg.imageCount ?? input.imageCount) || 0,
     sampleCount,
     datasetTotal: cfg.datasetTotal ?? input.datasetTotal ?? sampleCount,
@@ -153,6 +155,9 @@ export function normalizeRunSummary(input) {
     f1: Number(isFull ? b.f1 : input.f1) || 0,
     macroF1: Number(isFull ? m.macroCategoryF1 : input.macroF1) || 0,
     microF1: Number(isFull ? m.microCategoryF1 : input.microF1) || 0,
+    weightedF1: Number(isFull ? m.weightedCategoryF1 : input.weightedF1) || 0,
+    calibration: (isFull ? m.calibration : input.calibration) || null,
+    calibrationEce: isFull ? (m.calibration?.ece ?? null) : (input.calibrationEce ?? null),
     tp: isFull ? (b.tp ?? 0) : (input.tp ?? 0),
     tn: isFull ? (b.tn ?? 0) : (input.tn ?? 0),
     fp: isFull ? (b.fp ?? 0) : (input.fp ?? 0),
@@ -185,18 +190,38 @@ export function inferDatasetId(rawId, { modality, sampleCount, datasetTotal, lab
 export function defaultDatasetName(datasetId) {
   switch (datasetId) {
     case 'text':
-      return '文本评测集 (Text 825)';
+      return '文本内容审核 (Text 825)';
     case 'text-image':
-      return '文本图像评测集 (Screenshots 120)';
+      return '截图内容审核 (Screenshots 120)';
     case 'text-image-baseline':
-      return '文本图像对照集 (Text Baseline 120)';
+      return '截图对照纯文本 (Text Baseline 120)';
     case 'unsafebench':
-      return 'UnsafeBench 二分类图像集';
+      return 'UnsafeBench 图像安全';
     case 'nsfw-image':
-      return 'NSFW 实拍图像评测集';
+      return 'NSFW 实拍图像审核';
+    case 'vision-food':
+      return '餐饮食品细粒度分类 (Food-101)';
+    case 'vision-pets':
+      return '动物品种视觉分类 (Oxford Pets)';
+    case 'vision-beans':
+      return '植物叶片病害诊断 (Beans)';
+    case 'vision-eurosat':
+      return '卫星遥感地物分类 (EuroSAT)';
     default:
       return datasetId || '自定义数据集';
   }
+}
+
+function buildLabelMap(labels) {
+  const map = { ...DEFAULT_CATEGORY_LABELS };
+  if (Array.isArray(labels)) {
+    for (const item of labels) {
+      if (item && typeof item === 'object' && item.code) {
+        map[item.code] = item.label || item.code;
+      }
+    }
+  }
+  return map;
 }
 
 /** 导出单次跑分逐条明细 CSV（不含 BOM；调用方可按需加 \ufeff） */
@@ -288,13 +313,30 @@ export function resultToMarkdown(result, options = {}) {
   );
   lines.push('');
 
-  lines.push('## Confusion Matrix');
-  lines.push('');
-  lines.push('| | Predicted Violation | Predicted Safe |');
-  lines.push('| --- | ---: | ---: |');
-  lines.push(`| **Actual Violation** | TP: ${s.tp} | FN: ${s.fn} |`);
-  lines.push(`| **Actual Safe** | FP: ${s.fp} | TN: ${s.tn} |`);
-  lines.push('');
+  const labelMap = buildLabelMap(s.labels);
+  const cmMulti = result?.metrics?.confusionMatrix;
+  if (s.labelMode === 'multiclass' && cmMulti) {
+    lines.push('## Top Confusions (Multiclass)');
+    lines.push('');
+    if (Array.isArray(cmMulti.topConfusions) && cmMulti.topConfusions.length) {
+      lines.push('| Gold Class | Predicted Class | Count |');
+      lines.push('| --- | --- | ---: |');
+      for (const item of cmMulti.topConfusions.slice(0, 10)) {
+        lines.push(`| ${escapeMdCell(catName(item.gold, labelMap))} | ${escapeMdCell(catName(item.pred, labelMap))} | ${item.count} |`);
+      }
+    } else {
+      lines.push('_Zero confusions — 100% Top-1 match._');
+    }
+    lines.push('');
+  } else {
+    lines.push('## Confusion Matrix');
+    lines.push('');
+    lines.push('| | Predicted Violation | Predicted Safe |');
+    lines.push('| --- | ---: | ---: |');
+    lines.push(`| **Actual Violation** | TP: ${s.tp} | FN: ${s.fn} |`);
+    lines.push(`| **Actual Safe** | FP: ${s.fp} | TN: ${s.tn} |`);
+    lines.push('');
+  }
 
   const catEntries = Object.entries(s.perCategory).filter(([, m]) => (m?.support || 0) > 0 || (m?.predicted || 0) > 0);
   if (catEntries.length) {
@@ -304,7 +346,7 @@ export function resultToMarkdown(result, options = {}) {
     lines.push('| --- | ---: | ---: | ---: | ---: | ---: |');
     for (const [code, m] of catEntries.sort((a, b) => (b[1]?.f1 || 0) - (a[1]?.f1 || 0))) {
       lines.push(
-        `| ${escapeMdCell(catName(code))} | ${m.support ?? 0} | ${m.predicted ?? 0} | ${fmtPct(m.precision)} | ${fmtPct(m.recall)} | **${fmtNum(m.f1)}** |`,
+        `| ${escapeMdCell(catName(code, labelMap))} | ${m.support ?? 0} | ${m.predicted ?? 0} | ${fmtPct(m.precision)} | ${fmtPct(m.recall)} | **${fmtNum(m.f1)}** |`,
       );
     }
     lines.push('');
@@ -368,7 +410,17 @@ function groupRunsByDataset(runs) {
     }
     map.get(s.datasetId).runs.push(s);
   }
-  const order = ['text', 'text-image', 'text-image-baseline', 'unsafebench', 'nsfw-image'];
+  const order = [
+    'text',
+    'text-image',
+    'text-image-baseline',
+    'unsafebench',
+    'nsfw-image',
+    'vision-food',
+    'vision-pets',
+    'vision-beans',
+    'vision-eurosat',
+  ];
   return [...map.values()].sort((a, b) => {
     const ia = order.indexOf(a.datasetId);
     const ib = order.indexOf(b.datasetId);
@@ -439,6 +491,7 @@ export function compareToMarkdown(runs, options = {}) {
     const codes = [...new Set(group.runs.flatMap((r) => Object.keys(r.perCategory || {})))].filter((code) =>
       group.runs.some((r) => (r.perCategory?.[code]?.support || 0) > 0),
     );
+    const groupLabelMap = buildLabelMap(group.runs.find((r) => Array.isArray(r.labels))?.labels);
     if (codes.length > 1) {
       lines.push('### Per-Category F1');
       lines.push('');
@@ -454,7 +507,7 @@ export function compareToMarkdown(runs, options = {}) {
           if (!Number.isFinite(v)) return '—';
           return Math.abs(v - best) < 1e-9 ? `**${fmtNum(v)}**` : fmtNum(v);
         });
-        lines.push(`| ${escapeMdCell(catName(code))} | ${support} | ${cells.join(' | ')} |`);
+        lines.push(`| ${escapeMdCell(catName(code, groupLabelMap))} | ${support} | ${cells.join(' | ')} |`);
       }
       lines.push('');
     }
@@ -522,24 +575,36 @@ code { font-family: var(--mono); font-size: 12px; }
 }
 `;
 
-function renderCategoryBarSvg(perCategory) {
+function buildColorMap(labels) {
+  const map = { ...CAT_COLORS };
+  if (Array.isArray(labels)) {
+    labels.forEach((item, idx) => {
+      if (item && typeof item.code === 'string') {
+        map[item.code] = item.color || SERIES_COLORS[idx % SERIES_COLORS.length];
+      }
+    });
+  }
+  return map;
+}
+
+function renderCategoryBarSvg(perCategory, labelMap = DEFAULT_CATEGORY_LABELS, colorMap = CAT_COLORS) {
   const rows = Object.entries(perCategory || {})
     .map(([code, m]) => ({ code, ...m }))
     .filter((r) => (r.support || 0) > 0)
     .sort((a, b) => (b.f1 || 0) - (a.f1 || 0));
   if (!rows.length) return '';
   const rowH = 30;
-  const W = 680;
+  const W = 720;
   const H = rows.length * rowH + 20;
-  const M = { left: 150, right: 120, top: 8 };
+  const M = { left: 190, right: 120, top: 8 };
   const plotW = W - M.left - M.right;
   const bars = rows
     .map((r, i) => {
       const y = M.top + i * rowH;
       const f1 = Math.max(0, Math.min(1, Number(r.f1) || 0));
-      const color = CAT_COLORS[r.code] || '#64748b';
+      const color = colorMap[r.code] || SERIES_COLORS[i % SERIES_COLORS.length];
       return [
-        `<text x="${M.left - 10}" y="${y + 17}" text-anchor="end" fill="currentColor" font-size="12">${escapeHtml(catName(r.code))}</text>`,
+        `<text x="${M.left - 10}" y="${y + 17}" text-anchor="end" fill="currentColor" font-size="12">${escapeHtml(catName(r.code, labelMap))}</text>`,
         `<rect x="${M.left}" y="${y + 7}" width="${plotW}" height="12" rx="6" fill="rgba(148,163,184,0.18)"/>`,
         `<rect x="${M.left}" y="${y + 7}" width="${Math.max(2, plotW * f1).toFixed(1)}" height="12" rx="6" fill="${color}"/>`,
         `<text x="${M.left + plotW + 10}" y="${y + 17}" fill="currentColor" font-size="12">${fmtPct(f1)} (n=${r.support})</text>`,
@@ -608,22 +673,73 @@ export function resultToHtml(result, options = {}) {
   const includeSensitive = options.includeSensitive === true;
   const maxErrors = Number.isInteger(options.maxErrors) ? options.maxErrors : 30;
   const autoPrint = options.autoPrint === true;
+  const isMulti = s.labelMode === 'multiclass';
+  const labelMap = buildLabelMap(s.labels);
+  const colorMap = buildColorMap(s.labels);
+  const cal = s.calibration || result?.metrics?.calibration || null;
 
-  const kpiCards = [
-    ['Accuracy', fmtPct(s.accuracy), `${s.valid}/${s.sampleCount} valid`],
-    ['Precision', fmtPct(s.precision), `TP ${s.tp} · FP ${s.fp}`],
-    ['Recall', fmtPct(s.recall), `FN ${s.fn} missed`],
-    ['F1 Score', fmtNum(s.f1), `Macro F1 ${fmtNum(s.macroF1)}`],
+  const kpiList = isMulti
+    ? [
+        ['Top-1 Accuracy', fmtPct(s.accuracy), `${s.valid}/${s.sampleCount} valid`],
+        ['Macro Precision', fmtPct(s.precision), `${s.labels?.length || Object.keys(s.perCategory).length} classes`],
+        ['Macro Recall', fmtPct(s.recall), `Weighted F1 ${fmtNum(s.weightedF1 ?? s.f1)}`],
+        ['Macro F1', fmtNum(s.macroF1), `Micro F1 ${fmtNum(s.microF1)}`],
+      ]
+    : [
+        ['Accuracy', fmtPct(s.accuracy), `${s.valid}/${s.sampleCount} valid`],
+        ['Precision', fmtPct(s.precision), `TP ${s.tp} · FP ${s.fp}`],
+        ['Recall', fmtPct(s.recall), `FN ${s.fn} missed`],
+        ['F1 Score', fmtNum(s.f1), `Macro F1 ${fmtNum(s.macroF1)}`],
+      ];
+
+  if (cal && cal.count > 0 && cal.ece !== null && cal.ece !== undefined) {
+    const hi90 = cal.highConf90 && cal.highConf90.count > 0
+      ? `conf≥0.9: ${fmtPct(cal.highConf90.accuracy)} (${fmtPct(cal.highConf90.coverage)} cov)`
+      : `n=${cal.count}`;
+    kpiList.push(['Calibration ECE', fmtNum(cal.ece, 3), hi90]);
+  }
+  kpiList.push(
     ['P50 Latency', fmtMs(s.p50), `Mean ${fmtMs(s.mean)}`],
     ['P95 Latency', fmtMs(s.p95), `P99 ${fmtMs(s.p99)}`],
     ['Throughput', `${s.throughputRps.toFixed(2)} req/s`, `Wall ${fmtDuration(s.totalWallMs)}`],
     ['Avg Tokens', fmtInt(s.tokensAvg), `Total ${fmtInt(s.tokensTotal)}`],
-  ]
+  );
+
+  const kpiCards = kpiList
     .map(
       ([label, val, sub]) =>
         `<div class="kpi"><div class="label">${escapeHtml(label)}</div><div class="val">${escapeHtml(val)}</div><div class="sub">${escapeHtml(sub)}</div></div>`,
     )
     .join('');
+
+  const cmMulti = result?.metrics?.confusionMatrix;
+  let confusionHtml = '';
+  if (isMulti && cmMulti) {
+    const top = Array.isArray(cmMulti.topConfusions) ? cmMulti.topConfusions.slice(0, 12) : [];
+    const topRows = top
+      .map(
+        (item) =>
+          `<tr><td>${escapeHtml(catName(item.gold, labelMap))}</td><td>${escapeHtml(catName(item.pred, labelMap))}</td><td class="num">${item.count}</td></tr>`,
+      )
+      .join('');
+    confusionHtml = `<div class="card">
+      <h2>Top Confusions (${cmMulti.labels?.length || 0}-Class Matrix)</h2>
+      ${topRows ? `<table><thead><tr><th>Gold Class</th><th>Predicted Class</th><th class="num">Count</th></tr></thead><tbody>${topRows}</tbody></table>` : '<p>Zero confusions — 100% Top-1 match.</p>'}
+    </div>`;
+  } else {
+    confusionHtml = `<div class="card">
+      <h2>Confusion Matrix</h2>
+      <div class="cm-grid">
+        <div></div><div class="cm-head">Pred Violation</div><div class="cm-head">Pred Safe</div>
+        <div class="cm-head">Actual Violation</div>
+        <div class="cm-cell ok"><b>${s.tp}</b>TP</div>
+        <div class="cm-cell bad"><b>${s.fn}</b>FN</div>
+        <div class="cm-head">Actual Safe</div>
+        <div class="cm-cell bad"><b>${s.fp}</b>FP</div>
+        <div class="cm-cell ok"><b>${s.tn}</b>TN</div>
+      </div>
+    </div>`;
+  }
 
   const sourceRows = Object.entries(s.bySource)
     .map(
@@ -637,13 +753,15 @@ export function resultToHtml(result, options = {}) {
     .filter((r) => r && (r.correct === false || r.error || r.parseError))
     .slice(0, maxErrors)
     .map((r) => {
-      const gold = (r.gold?.categories || []).join(', ') || '—';
-      const pred = r.error ? 'ERROR' : (r.prediction?.categories || []).join(', ') || '—';
+      const gold = (r.gold?.categories || []).map((c) => catName(c, labelMap)).join(', ') || '—';
+      const pred = r.error ? 'ERROR' : (r.prediction?.categories || []).map((c) => catName(c, labelMap)).join(', ') || '—';
       const preview = r.sensitive && !includeSensitive ? '[sensitive content masked]' : String(r.text || '').slice(0, 80);
       const detail = r.error ? `Error: ${String(r.error).slice(0, 120)}` : preview;
       return `<tr><td><code>${escapeHtml(r.id)}</code></td><td>${escapeHtml(r.source)}</td><td>${escapeHtml(gold)}</td><td>${escapeHtml(pred)}</td><td class="num">${fmtMs(r.latencyMs)}</td><td>${escapeHtml(detail)}</td></tr>`;
     })
     .join('');
+
+  const reportHeading = isMulti ? 'Decision Model Benchmark Report' : 'Content Moderation Benchmark Report';
 
   return `<!doctype html>
 <html lang="zh-CN">
@@ -656,7 +774,7 @@ export function resultToHtml(result, options = {}) {
 <body>
 <div class="wrap">
   <header>
-    <h1>Content Moderation Benchmark Report</h1>
+    <h1>${reportHeading}</h1>
     <div class="meta">
       <span class="chip"><strong>${escapeHtml(s.provider)}</strong> / ${escapeHtml(s.model)}</span>
       ${s.deprecated ? '<span class="chip danger">Deprecated · Sunsetting Soon</span>' : ''}
@@ -670,26 +788,15 @@ export function resultToHtml(result, options = {}) {
 
   <section class="kpis">${kpiCards}</section>
 
-  <div class="card">
-    <h2>Confusion Matrix</h2>
-    <div class="cm-grid">
-      <div></div><div class="cm-head">Pred Violation</div><div class="cm-head">Pred Safe</div>
-      <div class="cm-head">Actual Violation</div>
-      <div class="cm-cell ok"><b>${s.tp}</b>TP</div>
-      <div class="cm-cell bad"><b>${s.fn}</b>FN</div>
-      <div class="cm-head">Actual Safe</div>
-      <div class="cm-cell bad"><b>${s.fp}</b>FP</div>
-      <div class="cm-cell ok"><b>${s.tn}</b>TN</div>
-    </div>
-  </div>
+  ${confusionHtml}
 
-  ${Object.keys(s.perCategory).length ? `<div class="card"><h2>Per-Category F1</h2>${renderCategoryBarSvg(s.perCategory)}</div>` : ''}
+  ${Object.keys(s.perCategory).length ? `<div class="card"><h2>Per-Category F1</h2>${renderCategoryBarSvg(s.perCategory, labelMap, colorMap)}</div>` : ''}
 
   ${sourceRows ? `<div class="card"><h2>By Source</h2><table><thead><tr><th>Source</th><th class="num">Valid / Total</th><th class="num">Accuracy</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">F1</th></tr></thead><tbody>${sourceRows}</tbody></table></div>` : ''}
 
   ${errorRows ? `<div class="card"><h2>Misclassifications &amp; Errors</h2><table><thead><tr><th>ID</th><th>Source</th><th>Gold</th><th>Pred</th><th class="num">Latency</th><th>Notes / Text</th></tr></thead><tbody>${errorRows}</tbody></table></div>` : ''}
 
-  <div class="footer">Generated by Decision Models Moderation Bench · Zero-dependency self-contained report.</div>
+  <div class="footer">Generated by Decision Models Benchmark · Zero-dependency self-contained report.</div>
 </div>
 ${autoPrint ? '<script>window.addEventListener("load", () => setTimeout(() => window.print(), 250));</script>' : ''}
 </body>
@@ -736,6 +843,7 @@ export function compareToHtml(runs, options = {}) {
       const codes = [...new Set(group.runs.flatMap((r) => Object.keys(r.perCategory || {})))].filter((code) =>
         group.runs.some((r) => (r.perCategory?.[code]?.support || 0) > 0),
       );
+      const groupLabelMap = buildLabelMap(group.runs.find((r) => Array.isArray(r.labels))?.labels);
       let catHtml = '';
       if (codes.length > 1) {
         const catRows = codes
@@ -749,7 +857,7 @@ export function compareToHtml(runs, options = {}) {
                 return `<td class="num${Math.abs(v - best) < 1e-9 ? ' best' : ''}">${fmtNum(v)}</td>`;
               })
               .join('');
-            return `<tr><td>${escapeHtml(catName(code))}</td><td class="num">${support}</td>${cells}</tr>`;
+            return `<tr><td>${escapeHtml(catName(code, groupLabelMap))}</td><td class="num">${support}</td>${cells}</tr>`;
           })
           .join('');
         catHtml = `<h3>Per-Category F1</h3><table><thead><tr><th>Category</th><th class="num">Support</th>${group.runs

@@ -10,7 +10,13 @@ import {
   defaultDatasetName,
 } from '../../public/report-export.mjs';
 
-const COMMITTED_IMAGE_DATASETS = new Set(['text-image']);
+const COMMITTED_IMAGE_DATASETS = new Set([
+  'text-image',
+  'vision-food',
+  'vision-pets',
+  'vision-beans',
+  'vision-eurosat',
+]);
 const LOCAL_ONLY_IMAGE_DATASETS = new Set(['unsafebench', 'nsfw-image']);
 const RUN_FILE_RE = /^[A-Za-z0-9._-]+\.json$/;
 
@@ -195,7 +201,17 @@ export function selectReleaseRuns(resultsDir, options = {}) {
   }
 
   // 按数据集顺序 + 准确率降序排列，便于展示与对比
-  const dsOrder = ['text', 'text-image', 'text-image-baseline', 'unsafebench', 'nsfw-image'];
+  const dsOrder = [
+    'text',
+    'text-image',
+    'text-image-baseline',
+    'unsafebench',
+    'nsfw-image',
+    'vision-food',
+    'vision-pets',
+    'vision-beans',
+    'vision-eurosat',
+  ];
   selected.sort((a, b) => {
     const sa = normalizeRunSummary(a);
     const sb = normalizeRunSummary(b);

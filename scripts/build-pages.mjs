@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from '../server/lib/env.mjs';
+import { DATASET_PROFILES, resolveDatasetPaths } from '../server/dataset-profiles.mjs';
 import { taxonomyConfig } from '../server/moderation.mjs';
 import { DEPRECATED_MODELS, IMAGE_MODELS } from '../server/providers/index.mjs';
 import {
@@ -146,7 +147,7 @@ export function buildPagesSite({
   }
   fs.writeFileSync(path.join(outDir, '.nojekyll'), '');
 
-  // 2. 仅复制入库的脱敏截图（data/images/），严禁复制 data/real-images/
+  // 2. 仅复制入库的开源/脱敏图片（data/images/ 与 data/vision/*），严禁复制 data/real-images/
   const imagesOut = path.join(outDir, 'images');
   fs.mkdirSync(imagesOut, { recursive: true });
   let copiedImages = 0;
@@ -156,6 +157,22 @@ export function buildPagesSite({
       const src = path.join(committedImagesDir, name);
       if (fs.statSync(src).isFile()) {
         fs.copyFileSync(src, path.join(imagesOut, name));
+        copiedImages += 1;
+      }
+    }
+  }
+  // 复制入库的视觉决策测评集图片至 dist/images/<datasetId>/
+  for (const profile of DATASET_PROFILES) {
+    if (!profile.committed || profile.modality !== 'image' || profile.id === 'text-image') continue;
+    const { imagesDir: srcDir } = resolveDatasetPaths(profile);
+    if (!srcDir || !fs.existsSync(srcDir)) continue;
+    const targetSubDir = path.join(imagesOut, profile.id);
+    fs.mkdirSync(targetSubDir, { recursive: true });
+    for (const name of fs.readdirSync(srcDir)) {
+      if (!COMMITTED_IMAGE_RE.test(name)) continue;
+      const src = path.join(srcDir, name);
+      if (fs.statSync(src).isFile()) {
+        fs.copyFileSync(src, path.join(targetSubDir, name));
         copiedImages += 1;
       }
     }

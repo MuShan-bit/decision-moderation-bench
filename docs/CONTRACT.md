@@ -1,7 +1,7 @@
-# 项目契约（所有成员必读）
+# 决策模型测试跑分台 · 项目契约（所有成员必读）
 
-项目：`decision-moderation-bench` —— 基于决策模型（TypeSafe System One / typed-decision 协议）的中文内容安全审核跑分台：
-Web 控制台 + 真实数据集 + 速度/准确率跑分。
+项目：**决策模型测试跑分台**（`decision-moderation-bench`）—— 基于决策模型（TypeSafe System One / typed-decision 协议）的多模型内容安全审核与多领域视觉决策测试跑分平台：
+Web 控制台（严格单数据集隔离视图）+ 内容审核数据集 + 4 套 HuggingFace 开源视觉决策数据集（各自通过 `schema.json` 配置分类规范）+ 速度/准确率/ECE 校准跑分。
 真实 provider：`dashscope`（百炼 DashScope 决策模型：正式版 `decision-model`，支持文本与图像；`decision-model-preview` 即将下线，仅文本）、`bamboonode`（StartLux `startlux-decision-27b-autothink`）、`jev`（Jev 官方网关 `jev-preview` / `jev-latest`）、`cloudflare`（Cloudflare Workers AI `clef-omni`）；`mock` 仅离线演示。
 
 工作目录（workspace root）：本仓库根目录（`decision-moderation-bench/`）

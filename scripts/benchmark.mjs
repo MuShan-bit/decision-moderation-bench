@@ -26,7 +26,7 @@ import {
 
 loadEnv();
 
-const HELP = `内容审核跑分 CLI（零依赖）
+const HELP = `决策模型测试跑分台 CLI（零依赖）
 
 用法：
   node scripts/benchmark.mjs [options]
@@ -244,7 +244,7 @@ async function main() {
   const runId = nextRunId(resultsDir);
 
   if (!args.json) {
-    console.log('=== 内容审核跑分 ===');
+    console.log('=== 决策模型测试跑分 ===');
     console.log(`runId      : ${runId}`);
     console.log(`provider   : ${provider.name}${provider.simulated ? '  ⚠️ 模拟模式（结果非真实模型输出）' : ''}`);
     console.log(

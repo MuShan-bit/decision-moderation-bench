@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" width="96" height="96" alt="Decision Models Moderation Bench logo">
+  <img src="docs/assets/logo.svg" width="96" height="96" alt="Decision Model Benchmark logo">
 </p>
 
-<h1 align="center">Decision Models Moderation Bench</h1>
+<h1 align="center">Decision Model Benchmark (决策模型测试跑分台)</h1>
 
 <p align="center">
   <b>Multi-Model Content Moderation &amp; Vision Decision Benchmark</b><br>
-  Schema-Driven Evaluation · N×N Confusion &amp; ECE Calibration · Historical Pages Showcase · Zero Dependencies
+  Schema-Driven Evaluation · Single-Dataset Isolation · N×N Confusion &amp; ECE Calibration · Zero Dependencies
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@ Evaluates real TypeSafe **System One / typed-decision** models—Alibaba Cloud D
 - **Cascading Provider → Model Selection**: The UI dynamically filters models by provider and dataset modality; the backend rejects cross-provider combinations with `400 MODEL_NOT_ALLOWED` and text-only models (such as `decision-model-preview`) on image datasets with `400 IMAGE_UNSUPPORTED`
 - **Reproducible Evaluation Sets**: 5 public Chinese datasets, fixed `seed=42`, gold labels derived deterministically from upstream labels (see [data/README.md](data/README.md))
 - **Grouped Run History with Pagination & Deletion**: Every run saves independently to `results/<runId>.json` (6 per page); deleting the latest run automatically falls back `latest.json` to the previous run
-- **Side-by-Side Model Comparison**: Select 2–6 runs to compare quality metrics, P50/P95 latency, throughput, and per-category F1; automatically warns when sample counts or concurrency differ
+- **Side-by-Side Same-Dataset Comparison**: Strictly scoped to the active dataset (no cross-dataset mixing)—select 2–6 runs in the same dataset to compare quality metrics, ECE, P50/P95 latency, throughput, and per-category F1; switching datasets automatically refreshes all charts, confusion matrices, and sample views
 - **Full Built-In Visualizations**: KPI cards, latency histogram, 2×2 confusion matrix, per-category F1 bar chart, per-source breakdown, searchable sample explorer, and single-text moderation tester
 - **GitHub Pages Live Showcase & Historical Versions**: Automatically publishes a zero-backend static showcase ([Live Demo](https://mushan-bit.github.io/decision-moderation-bench/)) for every dated release (`vYYYY.MM.DD`), supporting version switching, dataset filtering, drag-and-drop **local CLI JSON import** for side-by-side comparison, and **CSV / Markdown / HTML / PDF** report exports
 - **Unified CLI & One-Click Dated Releases**: Run single models (`dmb bench`), full preset suites (`dmb suite`), report exports (`dmb export`), static site builds (`dmb build-pages`), and dated GitHub Releases (`dmb release`) that attach sanitized result archives while strictly omitting local real NSFW/UnsafeBench photos

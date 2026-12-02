@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" width="96" height="96" alt="内容审核跑分台 logo">
+  <img src="docs/assets/logo.svg" width="96" height="96" alt="决策模型测试跑分台 logo">
 </p>
 
-<h1 align="center">决策模型跑分台</h1>
+<h1 align="center">决策模型测试跑分台</h1>
 
 <p align="center">
-  <b>Decision Models Moderation &amp; Vision Bench</b><br>
-  多模型内容合规审核与多领域视觉决策评测 · Schema 驱动分类 / N×N 混淆矩阵 / ECE 校准 / 历史展示台
+  <b>Decision Model Benchmark</b><br>
+  多模型内容合规审核与多领域视觉决策评测 · Schema 驱动分类 / 单数据集隔离对比 / N×N 混淆矩阵 / ECE 校准
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@
 - **Provider → Model 级联**：前端只展示当前 provider（及当前数据集模态）可用的模型，后端对跨 provider 组合返回 `400 MODEL_NOT_ALLOWED`，对图像数据集上的纯文本模型（如 `decision-model-preview`）返回 `400 IMAGE_UNSUPPORTED`
 - **可复现评测集**：5 个公开中文数据集、固定 `seed=42`、金标全部来自原始标签映射，数据统计与局限见 [data/README.md](data/README.md)
 - **跑分记录按模型分组 + 分页 / 删除**：每次跑分独立保存为 `results/<runId>.json`，每页 6 条，可翻页查看或删除；删除 latest 会自动回退到上一条
-- **模型对比视图**：勾选 2–6 条记录，并排比较质量指标、P50/P95、吞吐、分类别 F1；样本数/并发不同会自动提示不可直接比较
+- **严格单数据集视图与同口径模型对比**：去掉混排的「全部数据集」，所有板块（跑分记录、模型对比、质量指标、延迟与吞吐、分类别 F1、延迟分布、混淆矩阵、来源细分、样本浏览器）仅展示当前选中的单个数据集；不同数据集不跨集对比，切换数据集立即联动刷新全部图表与明细
 - **完整可视化**：准确率/P/R/F1、延迟直方图、混淆矩阵、分类别 F1、来源细分、逐条样本浏览器、单条文本体验
 - **GitHub Pages 多版本展示台 + 本地 JSON 导入导出**：每次发布日期版本（`vYYYY.MM.DD`）自动重建并部署纯静态 [在线展示台](https://mushan-bit.github.io/decision-moderation-bench/)，支持切换历史日期版本、按数据集筛选、拖拽导入本地 CLI 产出的 `results/*.json` 与官方结果横向对比，以及一键导出 **CSV / Markdown / HTML / PDF** 报告
 - **统一 CLI 与一键发版工具**：提供 `dmb bench / suite / export / build-pages / release` 子命令，本地跑完预设矩阵（含 `unsafebench` / `nsfw-image`）后一键发布带测试结果集附件的 GitHub Release，打包时自动脱敏并严禁上传任何本地实拍原图
@@ -225,7 +225,7 @@ node scripts/benchmark.mjs --provider cloudflare --model clef-omni --dataset dat
 
 ### 4. 多领域视觉决策评测（4 套 HuggingFace 开源视觉套件，共 488 张）
 
-为了让项目从单纯的内容合规审核演进为**多领域决策模型跑分台**，仓库内置了 **4 套相互正交、可直接复现的 HuggingFace 开源视觉评测集**（位于 `data/vision/{food,pets,beans,eurosat}/`，各自携带独立 `schema.json`、`samples.jsonl` 与压缩 JPEG，固定 `seed=42`，详见 [data/vision/README.md](data/vision/README.md)）：
+为了让项目从单纯的内容合规审核演进为**多领域决策模型测试跑分台**，仓库内置了 **4 套相互正交、可直接复现的 HuggingFace 开源视觉评测集**（位于 `data/vision/{food,pets,beans,eurosat}/`，各自携带独立 `schema.json`、`samples.jsonl` 与压缩 JPEG，固定 `seed=42`，详见 [data/vision/README.md](data/vision/README.md)）：
 
 以下为阿里云百炼正式版 **`decision-model`** 在并发 **4** 下的全量实测结果（2026-12-02，488 张图像 **0 错误、0 解析失败**；Cloudflare `clef-omni` 在配置有效 Workers AI Token 后可直接复测同批套件）：
 

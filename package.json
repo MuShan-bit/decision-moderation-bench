@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Multi-model text & image decision-model content moderation benchmark: reproducible eval sets, CLI runner, dated result releases and zero-dependency GitHub Pages showcase.",
+  "description": "决策模型测试跑分台 (Decision Model Benchmark): multi-model content moderation & HuggingFace vision decision benchmark with schema-driven evaluation, single-dataset isolation, CLI runner, dated releases and zero-dependency GitHub Pages showcase.",
   "bin": {
     "dmb": "./scripts/cli.mjs",
     "decision-moderation-bench": "./scripts/cli.mjs"

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Decision Models Moderation Bench 统一 CLI 入口（零依赖）。
+// 决策模型测试跑分台（Decision Model Benchmark）统一 CLI 入口（零依赖）。
 // 子命令：bench / suite / export / build-pages / release / import-images
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -10,7 +10,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const COMMANDS = Object.freeze({
   bench: {
     script: 'benchmark.mjs',
-    summary: '单模型单数据集跑分（支持文本 / 截图 / UnsafeBench / NSFW 实拍）',
+    summary: '单模型单数据集跑分（支持内容审核与 4 套 HuggingFace 视觉决策数据集）',
   },
   suite: {
     script: 'run-suite.mjs',
@@ -34,7 +34,7 @@ const COMMANDS = Object.freeze({
   },
 });
 
-const HELP = `Decision Models Moderation Bench CLI (dmb)
+const HELP = `决策模型测试跑分台 · Decision Model Benchmark CLI (dmb)
 
 用法：
   dmb <command> [options]

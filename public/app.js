@@ -1,10 +1,11 @@
-/* 内容审核跑分台 —— 纯原生前端逻辑（零依赖，无 CDN）
+/* 决策模型测试跑分台 —— 纯原生前端逻辑（零依赖，无 CDN）
  * 双模运行：
  * - server 模式（npm start）：完整后端跑分 / 单条体验 / 历史管理 / 导入对比 / 多格式导出；
- * - static 模式（GitHub Pages 展示台）：加载历代日期版本快照，支持版本切换、本地 JSON 拖拽导入对比、CSV/MD/HTML/PDF 导出。
+ * - static 模式（GitHub Pages 展示台）：加载历代日期版本快照，支持版本切换、单数据集视图隔离、本地 JSON 拖拽导入对比、CSV/MD/HTML/PDF 导出。
  */
 import {
   normalizeRunSummary,
+  inferDatasetId,
   defaultDatasetName,
   resultToCsv,
   resultToMarkdown,
@@ -64,7 +65,9 @@ import {
     currentVersionDir: null,
     staticManifestRuns: [],
     staticRunCache: new Map(),
-    historyDatasetFilter: 'all',
+    // 严格单数据集视图：仅展示当前选中的单个数据集，绝不混排多数据集
+    historyDatasetFilter: null,
+    serverDatasets: [],
     // 本地导入的 CLI JSON 跑分（纯浏览器内存，不上传）
     importedRuns: new Map(),
     importedSummaries: [],
@@ -81,6 +84,17 @@ import {
 
   const COMPARE_MAX = 6;
   const HISTORY_PAGE_SIZE = 6;
+  const DATASET_ORDER = [
+    'text',
+    'text-image',
+    'text-image-baseline',
+    'unsafebench',
+    'nsfw-image',
+    'vision-food',
+    'vision-pets',
+    'vision-beans',
+    'vision-eurosat',
+  ];
   const RUN_COLORS = ['#5eead4', '#fbbf24', '#f472b6', '#a78bfa', '#38bdf8', '#fb923c', '#34d399', '#f87171'];
 
   const $ = (id) => document.getElementById(id);
@@ -560,19 +574,24 @@ import {
     updateMockBanner();
   }
 
-  function renderTaxonomy() {
+  function renderTaxonomy(customLabels = null) {
     const legend = $('taxonomyLegend');
     if (!legend) return;
     legend.textContent = '';
-    for (const item of state.categories) {
+    const list = Array.isArray(customLabels) && customLabels.length ? customLabels : state.categories;
+    list.forEach((item, idx) => {
+      if (!item || typeof item !== 'object') return;
       const node = el('span', 'tax-chip');
-      node.style.setProperty('--cat', `var(--cat-${item.code})`);
+      const color = CAT_COLORS[item.code]
+        ? `var(--cat-${item.code})`
+        : item.color || RUN_COLORS[idx % RUN_COLORS.length];
+      node.style.setProperty('--cat', color);
       node.appendChild(el('i'));
-      node.appendChild(el('span', '', item.label));
+      node.appendChild(el('span', '', item.label || item.code));
       const code = el('code', '', item.code);
       node.appendChild(code);
       legend.appendChild(node);
-    }
+    });
   }
 
   // ------------------------------------------------------------------
@@ -834,13 +853,17 @@ import {
     const cmMulti = result.metrics?.confusionMatrix;
     if (result.config?.labelMode === 'multiclass' && cmMulti && Array.isArray(cmMulti.labels) && cmMulti.labels.length) {
       const labels = cmMulti.labels;
-      const matrix = cmMulti.matrix || {};
+      const matrix = cmMulti.matrix || [];
+      const getCell = (rIdx, cIdx, gCode, pCode) => {
+        if (Array.isArray(matrix)) return Number(matrix[rIdx]?.[cIdx]) || 0;
+        return Number(matrix?.[gCode]?.[pCode]) || 0;
+      };
       let maxCell = 1;
-      for (const g of labels) {
-        for (const p of labels) {
-          maxCell = Math.max(maxCell, Number(matrix[g]?.[p]) || 0);
-        }
-      }
+      labels.forEach((g, rIdx) => {
+        labels.forEach((p, cIdx) => {
+          maxCell = Math.max(maxCell, getCell(rIdx, cIdx, g, p));
+        });
+      });
 
       const wrap = el('div', 'cm-multi-wrap');
       const table = el('table', 'cm-multi-table');
@@ -861,8 +884,8 @@ import {
         const rowHead = el('th', 'cm-multi-row-head', `${rIdx + 1}. ${catLabel(goldCode)}`);
         rowHead.title = `${catLabel(goldCode)} (${goldCode})`;
         tr.appendChild(rowHead);
-        labels.forEach((predCode) => {
-          const val = Number(matrix[goldCode]?.[predCode]) || 0;
+        labels.forEach((predCode, cIdx) => {
+          const val = getCell(rIdx, cIdx, goldCode, predCode);
           const isDiag = goldCode === predCode;
           const td = el('td', isDiag ? 'diag' : val > 0 ? 'off' : 'zero', val > 0 ? String(val) : '·');
           td.title = `金标 ${catLabel(goldCode)} → 预测 ${catLabel(predCode)}：${val} 条`;
@@ -970,6 +993,7 @@ import {
     target.textContent = '';
     if (!names.length) {
       target.appendChild(el('div', 'chart-empty', '暂无来源数据'));
+      if ($('sourcePanel')) $('sourcePanel').hidden = true;
       return;
     }
     const table = el('table', 'data-table');
@@ -1221,10 +1245,29 @@ import {
     return RUN_COLORS[index % RUN_COLORS.length];
   }
 
+  function runDatasetId(run) {
+    if (!run) return 'text';
+    return inferDatasetId(run.datasetId ?? run.config?.dataset, {
+      modality: run.modality ?? run.config?.modality,
+      sampleCount: run.sampleCount ?? (Array.isArray(run.records) ? run.records.length : run.config?.limit),
+      datasetTotal: run.datasetTotal ?? run.config?.datasetTotal,
+      labelMode: run.labelMode ?? run.config?.labelMode,
+    });
+  }
+
+  function compareDatasetOrder(a, b) {
+    const ia = DATASET_ORDER.indexOf(a);
+    const ib = DATASET_ORDER.indexOf(b);
+    if (ia !== -1 || ib !== -1) return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+    return String(a).localeCompare(String(b));
+  }
+
   function selectedRunObjects() {
+    const activeDs = state.historyDatasetFilter;
+    if (!activeDs) return [];
     return [...state.selectedRuns]
       .map((runId) => state.historyCache.get(runId))
-      .filter(Boolean);
+      .filter((run) => run && runDatasetId(run) === activeDs);
   }
 
   function combinedHistorySource() {
@@ -1240,51 +1283,179 @@ import {
   }
 
   function visibleHistoryRuns() {
-    const all = combinedHistorySource();
-    if (!state.historyDatasetFilter || state.historyDatasetFilter === 'all') return all;
-    return all.filter((run) => (run.datasetId || 'text') === state.historyDatasetFilter);
+    const activeDs = state.historyDatasetFilter;
+    if (!activeDs) return [];
+    return combinedHistorySource().filter((run) => runDatasetId(run) === activeDs);
   }
 
-  function refreshHistoryDatasetOptions() {
+  function refreshHistoryDatasetOptions(preferredDataset = null) {
     const select = $('historyDatasetFilter');
-    if (!select) return;
-    const all = combinedHistorySource();
     const counts = new Map();
     const names = new Map();
-    for (const run of all) {
-      const id = run.datasetId || 'text';
-      counts.set(id, (counts.get(id) || 0) + 1);
-      if (!names.has(id)) names.set(id, run.datasetName || defaultDatasetName(id));
+
+    if (state.mode === 'server' && Array.isArray(state.serverDatasets) && state.serverDatasets.length) {
+      for (const ds of state.serverDatasets) {
+        if (!ds || !ds.id) continue;
+        counts.set(ds.id, (counts.get(ds.id) || 0) + (Number(ds.count) || 0));
+        if (!names.has(ds.id)) names.set(ds.id, ds.name || defaultDatasetName(ds.id));
+      }
+      for (const run of state.importedSummaries) {
+        const id = runDatasetId(run);
+        counts.set(id, (counts.get(id) || 0) + 1);
+        if (!names.has(id)) names.set(id, run.datasetName || defaultDatasetName(id));
+      }
+    } else {
+      for (const run of combinedHistorySource()) {
+        const id = runDatasetId(run);
+        counts.set(id, (counts.get(id) || 0) + 1);
+        if (!names.has(id)) names.set(id, run.datasetName || defaultDatasetName(id));
+      }
     }
-    const prev = state.historyDatasetFilter || 'all';
-    select.textContent = '';
-    const allOpt = el('option', '', `全部数据集（${all.length} 条）`);
-    allOpt.value = 'all';
-    select.appendChild(allOpt);
-    for (const [id, cnt] of counts.entries()) {
-      const opt = el('option', '', `${names.get(id)} · ${cnt} 条`);
-      opt.value = id;
-      select.appendChild(opt);
+
+    const sortedIds = [...counts.keys()].sort(compareDatasetOrder);
+    if (select) {
+      select.textContent = '';
+      if (!sortedIds.length) {
+        const emptyOpt = el('option', '', '暂无评测数据集');
+        emptyOpt.value = '';
+        emptyOpt.disabled = true;
+        select.appendChild(emptyOpt);
+        select.disabled = true;
+      } else {
+        select.disabled = false;
+        for (const id of sortedIds) {
+          const opt = el('option', '', `${names.get(id)} · ${counts.get(id)} 条`);
+          opt.value = id;
+          select.appendChild(opt);
+        }
+      }
     }
-    state.historyDatasetFilter = counts.has(prev) ? prev : 'all';
-    select.value = state.historyDatasetFilter;
+
+    if (!sortedIds.length) {
+      state.historyDatasetFilter = null;
+      return null;
+    }
+
+    const chosen = preferredDataset && counts.has(preferredDataset)
+      ? preferredDataset
+      : state.historyDatasetFilter && counts.has(state.historyDatasetFilter)
+        ? state.historyDatasetFilter
+        : sortedIds[0];
+
+    state.historyDatasetFilter = chosen;
+    if (select) select.value = chosen;
+    return chosen;
   }
 
-  async function loadHistory({ focusRunId = null, page = state.historyPage } = {}) {
+  function selectSameDatasetDefaults(runs, maxPick = COMPARE_MAX) {
+    state.selectedRuns.clear();
+    if (!Array.isArray(runs) || runs.length < 2) return;
+    for (const run of chooseInitialComparison(runs, maxPick)) {
+      state.selectedRuns.add(run.runId);
+    }
+  }
+
+  async function switchActiveDataset(datasetId, { focusRunId = null } = {}) {
+    if (!datasetId) {
+      state.historyDatasetFilter = null;
+      state.selectedRuns.clear();
+      renderHistory();
+      renderCompare();
+      renderOverview(null);
+      renderSamples();
+      return;
+    }
+    state.historyDatasetFilter = datasetId;
+    state.historyPage = 1;
+    const select = $('historyDatasetFilter');
+    if (select && [...select.options].some((o) => o.value === datasetId)) {
+      select.value = datasetId;
+    }
+
+    if (state.mode === 'server') {
+      await loadHistory({
+        dataset: datasetId,
+        page: 1,
+        focusRunId,
+        resetSelection: true,
+        syncActiveResult: true,
+      });
+      return;
+    }
+
+    const runs = visibleHistoryRuns();
+    selectSameDatasetDefaults(runs, COMPARE_MAX);
+    const dsName = runs[0]?.datasetName || defaultDatasetName(datasetId);
+    if ($('badgeDataset')) $('badgeDataset').textContent = `当前数据集 · ${dsName}（${runs.length} 条）`;
+    renderHistory();
+    renderCompare();
+
+    const targetId = (focusRunId && runs.some((r) => r.runId === focusRunId))
+      ? focusRunId
+      : runs[0]?.runId;
+    if (targetId) {
+      await loadRun(targetId, { scroll: false });
+    } else {
+      state.result = null;
+      state.runId = null;
+      renderOverview(null);
+      renderSamples();
+    }
+  }
+
+  async function loadHistory({
+    focusRunId = null,
+    page = state.historyPage,
+    dataset = state.historyDatasetFilter,
+    preferredDataset = null,
+    resetSelection = false,
+    syncActiveResult = false,
+  } = {}) {
     if (state.mode === 'static') {
-      refreshHistoryDatasetOptions();
+      refreshHistoryDatasetOptions(preferredDataset || dataset);
+      const runs = visibleHistoryRuns();
+      if (resetSelection) selectSameDatasetDefaults(runs, COMPARE_MAX);
       renderHistory();
       renderCompare();
       return;
     }
-    let data;
+
     const targetPage = focusRunId ? 1 : Math.max(1, page);
+    const reqDataset = preferredDataset || dataset || '';
+    const query = new URLSearchParams({
+      page: String(targetPage),
+      pageSize: String(HISTORY_PAGE_SIZE),
+    });
+    if (reqDataset) query.set('dataset', reqDataset);
+
+    let data;
     try {
-      data = await api(`/api/results?page=${targetPage}&pageSize=${HISTORY_PAGE_SIZE}`);
+      data = await api(`/api/results?${query.toString()}`);
     } catch (error) {
       showToast(`加载跑分记录失败：${error.message}`, 'warn', 5000);
       return;
     }
+
+    state.serverDatasets = Array.isArray(data?.datasets) ? data.datasets : [];
+    const chosenDataset = refreshHistoryDatasetOptions(preferredDataset || dataset);
+
+    // 首次未带 dataset 请求或原 dataset 已被删空时，按选中的单个数据集重拉一次，确保分页与列表只含单一数据集
+    if (chosenDataset && reqDataset !== chosenDataset) {
+      try {
+        const q2 = new URLSearchParams({
+          page: '1',
+          pageSize: String(HISTORY_PAGE_SIZE),
+          dataset: chosenDataset,
+        });
+        data = await api(`/api/results?${q2.toString()}`);
+        state.serverDatasets = Array.isArray(data?.datasets) ? data.datasets : state.serverDatasets;
+        refreshHistoryDatasetOptions(chosenDataset);
+      } catch (error) {
+        showToast(`加载数据集 ${chosenDataset} 记录失败：${error.message}`, 'warn', 5000);
+        return;
+      }
+    }
+
     state.history = Array.isArray(data?.runs) ? data.runs : [];
     state.latestRunId = data?.latestResultId ?? null;
     state.historyTotal = Number(data?.total) || 0;
@@ -1292,25 +1463,53 @@ import {
     state.historyPage = Number(data?.page) || targetPage;
     for (const run of state.history) state.historyCache.set(run.runId, run);
 
-    if (focusRunId && state.historyCache.has(focusRunId) && !state.selectedRuns.has(focusRunId) && state.selectedRuns.size < COMPARE_MAX) {
-      state.selectedRuns.add(focusRunId);
+    // 清理不属于当前数据集的已选对比项
+    for (const id of [...state.selectedRuns]) {
+      const cached = state.historyCache.get(id);
+      if (!cached || runDatasetId(cached) !== state.historyDatasetFilter) {
+        state.selectedRuns.delete(id);
+      }
     }
-    if (!state.compareInitialized && state.history.length) {
-      for (const run of chooseInitialComparison(state.history)) state.selectedRuns.add(run.runId);
+
+    const visible = visibleHistoryRuns();
+    if (resetSelection || !state.compareInitialized) {
+      selectSameDatasetDefaults(visible, COMPARE_MAX);
       state.compareInitialized = true;
     }
-    refreshHistoryDatasetOptions();
+    if (
+      focusRunId &&
+      visible.some((r) => r.runId === focusRunId) &&
+      !state.selectedRuns.has(focusRunId) &&
+      state.selectedRuns.size < COMPARE_MAX &&
+      visible.length >= 2
+    ) {
+      state.selectedRuns.add(focusRunId);
+    }
+
     renderHistory();
     renderCompare();
+
+    if (syncActiveResult) {
+      const targetId = (focusRunId && visible.some((r) => r.runId === focusRunId))
+        ? focusRunId
+        : visible[0]?.runId;
+      if (targetId) {
+        if (state.runId !== targetId) await loadRun(targetId, { scroll: false });
+      } else {
+        state.result = null;
+        state.runId = null;
+        renderOverview(null);
+        renderSamples();
+      }
+    }
   }
 
-  // 默认对比：优先选「全量同配置」的不同模型记录，最多 6 个（static）或 3 个（server），保证样本数/口径一致；
-  // 没有足够全量记录时退化为最新两条不同模型记录。
-  function chooseInitialComparison(history, maxPick = 3) {
-    if (!history.length) return [];
-    const primaryDataset = history[0].datasetId || 'text';
-    const sameDataset = history.filter((run) => (run.datasetId || 'text') === primaryDataset);
-    const pool = sameDataset.length >= 2 ? sameDataset : history;
+  // 默认对比：严格在同一数据集内挑选「全量同配置」的不同模型记录（最多 maxPick 条），不足 2 条则不开启对比。
+  function chooseInitialComparison(sameDatasetRuns, maxPick = 3) {
+    if (!Array.isArray(sameDatasetRuns) || sameDatasetRuns.length < 2) return [];
+    const primaryDataset = runDatasetId(sameDatasetRuns[0]);
+    const pool = sameDatasetRuns.filter((run) => runDatasetId(run) === primaryDataset);
+    if (pool.length < 2) return [];
     const full = pool.filter((run) => Number(run.datasetTotal) > 0 && Number(run.sampleCount) === Number(run.datasetTotal));
     const source = full.length >= 2 ? full : pool;
     const distinct = [];
@@ -1323,14 +1522,14 @@ import {
       if (distinct.length >= maxPick) break;
     }
     if (distinct.length >= 2) return distinct;
-    const latest = history[0];
-    const partner = history.find(
+    const latest = pool[0];
+    const partner = pool.find(
       (run) => run.runId !== latest.runId
         && (run.provider !== latest.provider || run.model !== latest.model)
         && run.sampleCount === latest.sampleCount,
-    ) || history.find((run) => run.runId !== latest.runId && (run.provider !== latest.provider || run.model !== latest.model))
-      || history[1];
-    return partner ? [latest, partner] : [latest];
+    ) || pool.find((run) => run.runId !== latest.runId && (run.provider !== latest.provider || run.model !== latest.model))
+      || pool[1];
+    return partner ? [latest, partner] : [];
   }
 
   function renderHistory() {
@@ -1338,12 +1537,15 @@ import {
     const count = $('historyCount');
     if (!list) return;
     const runs = visibleHistoryRuns();
+    const activeDs = state.historyDatasetFilter;
+    const activeDsName = runs[0]?.datasetName || (activeDs ? defaultDatasetName(activeDs) : '—');
+    const importedInDs = state.importedSummaries.filter((r) => runDatasetId(r) === activeDs).length;
     const totalCount = state.mode === 'static'
       ? runs.length
-      : state.historyTotal + state.importedSummaries.length;
+      : state.historyTotal + importedInDs;
     if (count) count.textContent = `${totalCount} 条`;
     const clear = $('clearCompareBtn');
-    if (clear) clear.hidden = state.selectedRuns.size === 0;
+    if (clear) clear.hidden = selectedRunObjects().length === 0;
     const cmpVisible = $('compareVisibleBtn');
     if (cmpVisible) cmpVisible.hidden = runs.length < 2;
     const clearImp = $('clearImportedBtn');
@@ -1351,9 +1553,14 @@ import {
 
     const hint = $('historyHint');
     if (hint) {
-      hint.textContent = runs.length
-        ? `${state.mode === 'static' && state.currentVersion ? `版本 ${state.currentVersion} · ` : ''}显示 ${runs.length} 条记录 · 勾选 2 条以上做横向对比（最多 ${COMPARE_MAX} 条）`
-        : '按模型分组显示每次跑分；勾选 2 条以上可做横向对比';
+      const verPrefix = state.mode === 'static' && state.currentVersion ? `版本 ${state.currentVersion} · ` : '';
+      if (!runs.length) {
+        hint.textContent = '按当前所选数据集分组显示跑分；勾选 2 条以上同数据集记录可做横向对比';
+      } else if (runs.length < 2) {
+        hint.textContent = `${verPrefix}当前数据集「${activeDsName}」共有 1 条记录（不同数据集不跨集对比）`;
+      } else {
+        hint.textContent = `${verPrefix}当前数据集「${activeDsName}」显示 ${runs.length} 条记录 · 勾选 2 条以上做同数据集横向对比（最多 ${COMPARE_MAX} 条）`;
+      }
     }
 
     const pager = $('historyPager');
@@ -1492,14 +1699,19 @@ import {
     return row;
   }
 
-  function removeImportedRun(runId) {
+  async function removeImportedRun(runId) {
+    const removingCurrent = state.runId === runId;
     state.importedRuns.delete(runId);
     state.importedSummaries = state.importedSummaries.filter((r) => r.runId !== runId);
     state.historyCache.delete(runId);
     state.selectedRuns.delete(runId);
-    refreshHistoryDatasetOptions();
-    renderHistory();
-    renderCompare();
+    const nextDs = refreshHistoryDatasetOptions();
+    if (removingCurrent || !visibleHistoryRuns().length) {
+      await switchActiveDataset(nextDs);
+    } else {
+      renderHistory();
+      renderCompare();
+    }
     showToast(`已移除本地导入记录 ${runId}`, 'success', 2200);
   }
 
@@ -1515,24 +1727,11 @@ import {
     }
     state.historyCache.delete(runId);
     state.selectedRuns.delete(runId);
-    await loadHistory({ page: state.historyPage });
-    if (deletingCurrent) {
-      try {
-        const latest = await api('/api/results/latest');
-        if (latest) {
-          renderResult(latest);
-        } else {
-          state.result = null;
-          state.runId = null;
-          state.page = 1;
-          renderOverview(null);
-          renderSamples();
-          if ($('overviewHint')) $('overviewHint').textContent = '暂无跑分结果';
-        }
-      } catch (error) {
-        showToast(`刷新最新结果失败：${error.message}`, 'warn', 5000);
-      }
-    }
+    await loadHistory({
+      page: state.historyPage,
+      syncActiveResult: deletingCurrent,
+      resetSelection: false,
+    });
     showToast(`已删除 ${runId}`, 'success', 2600);
   }
 
@@ -1576,8 +1775,14 @@ import {
   function toggleCompare(runId, checked) {
     if (!runId) return;
     if (checked) {
-      if (state.selectedRuns.size >= COMPARE_MAX && !state.selectedRuns.has(runId)) {
-        showToast(`最多同时对比 ${COMPARE_MAX} 条记录`, 'warn', 3200);
+      const target = state.historyCache.get(runId);
+      if (target && state.historyDatasetFilter && runDatasetId(target) !== state.historyDatasetFilter) {
+        showToast('不同数据集的跑分记录不能混在一起对比', 'warn', 3200);
+        renderHistory();
+        return;
+      }
+      if (selectedRunObjects().length >= COMPARE_MAX && !state.selectedRuns.has(runId)) {
+        showToast(`最多同时对比 ${COMPARE_MAX} 条同数据集记录`, 'warn', 3200);
         renderHistory();
         return;
       }
@@ -1851,17 +2056,19 @@ import {
     if (!panel) return;
     const runs = selectedRunObjects();
     const clear = $('clearCompareBtn');
-    if (clear) clear.hidden = state.selectedRuns.size === 0;
+    if (clear) clear.hidden = runs.length === 0;
     if (runs.length < 2) {
       panel.hidden = true;
       return;
     }
     panel.hidden = false;
+    const activeDs = state.historyDatasetFilter || runDatasetId(runs[0]);
+    const activeDsName = runs[0]?.datasetName || defaultDatasetName(activeDs);
     const count = $('compareCount');
-    if (count) count.textContent = `${runs.length} 条记录`;
+    if (count) count.textContent = `${activeDsName} · ${runs.length} 条记录`;
 
     const hint = $('compareHint');
-    if (hint) hint.textContent = '同一批数据、同一套决策逻辑下，不同模型/不同配置的并排对比';
+    if (hint) hint.textContent = `当前数据集「${activeDsName}」内同口径多模型并排对比（不同数据集结果不混排）`;
 
     const warning = $('compareWarning');
     if (warning) {
@@ -1899,9 +2106,10 @@ import {
     state.resultDatasetId = result.config?.dataset
       || ((Number(result.config?.imageCount) || 0) > 0 ? 'text-image' : null);
     state.page = 1;
-    // 动态刷新样本类别筛选器 & 隐藏非审核多分类数据集下的违规/正常按钮
+    // 动态刷新样本类别筛选器与页脚分类体系 & 隐藏非审核多分类数据集下的违规/正常按钮
     const isMulti = result.config?.labelMode === 'multiclass';
     populateCategoryFilter(result.config?.labels);
+    renderTaxonomy(result.config?.labels);
     const vf = $('verdictFilter');
     if (vf) {
       for (const btn of vf.querySelectorAll('button[data-filter]')) {
@@ -1935,9 +2143,10 @@ import {
     }
     const overviewHint = $('overviewHint');
     if (overviewHint) {
-      const latestId = state.latestRunId || combinedHistorySource()[0]?.runId;
-      const suffix = latestId === result.runId ? '（最新一次）' : '';
-      overviewHint.textContent = `当前查看：${result.runId} · ${result.provider}/${result.model}${suffix}`;
+      const dsName = result.config?.datasetName || defaultDatasetName(runDatasetId(result));
+      const latestId = visibleHistoryRuns()[0]?.runId || state.latestRunId;
+      const suffix = latestId === result.runId ? '（该数据集最新）' : '';
+      overviewHint.textContent = `当前数据集「${dsName}」· ${result.runId} · ${result.provider}/${result.model}${suffix}`;
     }
     if (combinedHistorySource().length) renderHistory();
   }
@@ -2078,7 +2287,12 @@ import {
           );
         }
         finishRun('done');
-        loadHistory({ focusRunId: resultId });
+        const finishedDs = result ? runDatasetId(result) : state.datasetId;
+        loadHistory({
+          focusRunId: resultId,
+          preferredDataset: finishedDs,
+          resetSelection: finishedDs !== state.historyDatasetFilter,
+        });
         return;
       }
       if (status.status === 'error') {
@@ -2253,14 +2467,32 @@ import {
       }
     }
     if (!imported.length) return;
-    for (const item of imported) {
-      if (state.selectedRuns.size < COMPARE_MAX) state.selectedRuns.add(item.runId);
+    const targetDs = runDatasetId(imported[0].summary);
+    refreshHistoryDatasetOptions(targetDs);
+    state.historyDatasetFilter = targetDs;
+    if (state.mode === 'server') {
+      await loadHistory({
+        dataset: targetDs,
+        page: 1,
+        focusRunId: imported[0].runId,
+        resetSelection: true,
+        syncActiveResult: false,
+      });
+    } else {
+      const sameDsRuns = visibleHistoryRuns();
+      selectSameDatasetDefaults(sameDsRuns, COMPARE_MAX);
+      // 确保本次导入的同数据集记录被勾选进对比
+      for (const item of imported) {
+        if (runDatasetId(item.summary) === targetDs && selectedRunObjects().length < COMPARE_MAX && sameDsRuns.length >= 2) {
+          state.selectedRuns.add(item.runId);
+        }
+      }
+      renderHistory();
+      renderCompare();
     }
-    refreshHistoryDatasetOptions();
     renderResult(imported[0].normalized);
     renderHistory();
-    renderCompare();
-    showToast(`已导入 ${imported.length} 条本地跑分结果（仅存浏览器内存）`, 'success', 3200);
+    showToast(`已导入 ${imported.length} 条本地跑分结果（仅存浏览器内存，已切换至数据集 ${defaultDatasetName(targetDs)}）`, 'success', 3400);
   }
 
   // ------------------------------------------------------------------
@@ -2395,21 +2627,12 @@ import {
       loadStaticVersion(event.target.value);
     });
     $('historyDatasetFilter')?.addEventListener('change', (event) => {
-      state.historyDatasetFilter = event.target.value || 'all';
-      renderHistory();
-      if (state.mode === 'static') {
-        const filtered = visibleHistoryRuns();
-        if (filtered.length >= 2) {
-          state.selectedRuns.clear();
-          for (const run of filtered.slice(0, COMPARE_MAX)) state.selectedRuns.add(run.runId);
-          renderHistory();
-          renderCompare();
-        }
-      }
+      const nextDs = event.target.value;
+      if (nextDs) switchActiveDataset(nextDs);
     });
     $('compareVisibleBtn')?.addEventListener('click', () => {
       const visible = visibleHistoryRuns();
-      if (visible.length < 2) return showToast('当前筛选结果不足 2 条', 'warn');
+      if (visible.length < 2) return showToast('当前数据集不足 2 条可对比记录', 'warn');
       state.selectedRuns.clear();
       for (const run of visible.slice(0, COMPARE_MAX)) state.selectedRuns.add(run.runId);
       renderHistory();
@@ -2423,16 +2646,21 @@ import {
       await handleImportFiles(event.target.files);
       event.target.value = '';
     });
-    $('clearImportedBtn')?.addEventListener('click', () => {
+    $('clearImportedBtn')?.addEventListener('click', async () => {
+      const hadCurrent = state.importedRuns.has(state.runId);
       for (const runId of state.importedRuns.keys()) {
         state.historyCache.delete(runId);
         state.selectedRuns.delete(runId);
       }
       state.importedRuns.clear();
       state.importedSummaries = [];
-      refreshHistoryDatasetOptions();
-      renderHistory();
-      renderCompare();
+      const nextDs = refreshHistoryDatasetOptions();
+      if (hadCurrent || !visibleHistoryRuns().length) {
+        await switchActiveDataset(nextDs);
+      } else {
+        renderHistory();
+        renderCompare();
+      }
       showToast('已清空全部本地导入结果', 'success', 2200);
     });
 
@@ -2626,24 +2854,11 @@ import {
       // 保留本地导入的缓存，更新当前版本官方记录缓存
       for (const run of runs) state.historyCache.set(run.runId, run);
       state.latestRunId = runs[0]?.runId || null;
-      state.historyDatasetFilter = 'all';
-      refreshHistoryDatasetOptions();
 
-      // 默认选中首个数据集（优先 text）下的全部模型做横向对比
-      state.selectedRuns.clear();
-      for (const run of chooseInitialComparison(runs, COMPARE_MAX)) {
-        state.selectedRuns.add(run.runId);
-      }
+      // 优先保持当前选中的数据集（若新版本也包含），否则选中排序首位数据集（如 text）
+      const chosenDs = refreshHistoryDatasetOptions(state.historyDatasetFilter);
       state.compareInitialized = true;
-      renderHistory();
-      renderCompare();
-
-      if (runs[0]?.runId) {
-        await loadRun(runs[0].runId, { scroll: false });
-      } else {
-        renderOverview(null);
-        renderSamples();
-      }
+      await switchActiveDataset(chosenDs);
     } catch (error) {
       showToast(`加载版本 ${meta.version} 失败：${error.message}`, 'error', 5000);
     }
@@ -2753,9 +2968,11 @@ import {
     }
 
     // 最新结果
+    let latestDataset = null;
     try {
       const latest = await api('/api/results/latest');
       if (latest) {
+        latestDataset = runDatasetId(latest);
         renderResult(latest);
       } else {
         renderOverview(null);
@@ -2767,7 +2984,11 @@ import {
     }
 
     try {
-      await loadHistory();
+      await loadHistory({
+        preferredDataset: latestDataset || state.historyDatasetFilter,
+        resetSelection: true,
+        syncActiveResult: !latestDataset,
+      });
     } catch (error) {
       showToast(`加载跑分记录失败：${error.message}`, 'warn', 5000);
     }

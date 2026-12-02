@@ -620,6 +620,11 @@ test('第二次跑分：runId 不冲突，latest 指向新结果', async () => {
   const clamped = await getJson('/api/results?page=99&pageSize=1');
   assert.equal(clamped.body.page, 2);
   assert.deepEqual(clamped.body.runs.map((run) => run.runId), [firstRunId]);
+  assert.ok(Array.isArray(clamped.body.datasets) && clamped.body.datasets.length >= 1);
+  const byDs = await getJson('/api/results?dataset=nonexistent-ds&pageSize=10');
+  assert.equal(byDs.body.total, 0);
+  assert.deepEqual(byDs.body.runs, []);
+  assert.ok(byDs.body.datasets.length >= 1);
 
   const config = await getJson('/api/config');
   assert.equal(config.body.latestResultId, createBody.runId);

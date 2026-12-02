@@ -427,14 +427,38 @@ function clampInt(value, fallback, min, max) {
   return Math.min(max, Math.max(min, parsed));
 }
 
+function inferRunDatasetId(run) {
+  if (run?.datasetId) return run.datasetId;
+  if (run?.labelMode === 'binary') return 'unsafebench';
+  if ((Number(run?.imageCount) || 0) > 0 || run?.modality === 'image') return 'text-image';
+  if (Number(run?.sampleCount) === 120) return 'text-image-baseline';
+  return 'text';
+}
+
 function handleResultsList(req, res, url) {
   const cfg = getConfig();
-  let runs = [];
+  let allRuns = [];
   try {
-    runs = listResults(cfg.resultsDir, { limit: 0 });
+    allRuns = listResults(cfg.resultsDir, { limit: 0 });
   } catch (error) {
     throw new HttpError(500, `读取跑分记录失败：${error.message}`, 'RESULT_LIST_ERROR');
   }
+
+  const datasetMap = new Map();
+  for (const run of allRuns) {
+    const id = inferRunDatasetId(run);
+    run.datasetId = id;
+    if (!datasetMap.has(id)) {
+      datasetMap.set(id, { id, name: run.datasetName || id, count: 0 });
+    }
+    datasetMap.get(id).count += 1;
+  }
+
+  const requestedDataset = (url.searchParams.get('dataset') || '').trim();
+  const runs = requestedDataset && requestedDataset !== 'all'
+    ? allRuns.filter((run) => run.datasetId === requestedDataset)
+    : allRuns;
+
   const pageSize = clampInt(url.searchParams.get('pageSize'), 10, 1, 50);
   const total = runs.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -442,6 +466,9 @@ function handleResultsList(req, res, url) {
   const start = (page - 1) * pageSize;
   sendJson(res, 200, {
     total,
+    allTotal: allRuns.length,
+    dataset: requestedDataset || null,
+    datasets: [...datasetMap.values()],
     page,
     pageSize,
     totalPages,

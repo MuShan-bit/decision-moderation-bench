@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="多模型中文内容审核跑分台：决策模型评测、历史记录、模型对比、延迟与准确率可视化。">
-  <title>内容审核跑分台 · Decision Models Moderation Bench</title>
+  <meta name="description" content="决策模型测试跑分台：多模型内容审核与多领域视觉决策评测、历史记录、同数据集模型对比、N×N 混淆矩阵与 ECE 校准可视化。">
+  <title>决策模型测试跑分台 · Decision Model Benchmark</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%235eead4' d='M12 2 4 5v6c0 5 3.4 9.6 8 11 4.6-1.4 8-6 8-11V5l-8-3Z'/%3E%3Cpath fill='%23070b14' d='m8.4 12.2 2.5 2.5 4.7-5.2 1.4 1.3-6.1 6.7-3.9-3.9Z'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
 </head>
@@ -27,8 +27,8 @@
         </svg>
       </span>
       <span class="brand-text">
-        <strong>内容审核跑分台</strong>
-        <small>多模型决策审核评测 · 跑分 / 记录 / 对比</small>
+        <strong>决策模型测试跑分台</strong>
+        <small>多模型内容审核与多领域视觉决策评测 · 跑分 / 记录 / 对比</small>
       </span>
     </div>
     <div class="topbar-meta">
@@ -82,9 +82,9 @@
           <select id="versionSelect"></select>
         </label>
         <label class="field">
-          <span>数据集筛选</span>
+          <span>当前数据集</span>
           <select id="historyDatasetFilter">
-            <option value="all">全部数据集</option>
+            <option value="" disabled selected>加载中…</option>
           </select>
         </label>
         <div class="showcase-actions">
@@ -139,7 +139,7 @@
       <div class="panel-head">
         <div class="panel-title">
           <h2 id="runTitle">跑分控制</h2>
-          <p class="hint" id="runHint">调用真实模型逐条审核，统计准确率与延迟</p>
+          <p class="hint" id="runHint">调用真实决策模型逐条评测，统计准确率、校准误差与延迟</p>
         </div>
         <span class="pill" id="runStatePill" hidden></span>
       </div>
@@ -252,7 +252,7 @@
       <div class="panel-head">
         <div class="panel-title">
           <h2 id="compareTitle">模型对比</h2>
-          <p class="hint" id="compareHint">勾选「跑分记录」里的条目，这里会并排展示质量、延迟与分类别指标</p>
+          <p class="hint" id="compareHint">同一数据集下的多模型横向对比（质量、延迟、吞吐与分类别 F1；不混排不同数据集）</p>
         </div>
         <div class="compare-tools">
           <div class="export-group" role="group" aria-label="导出模型对比报告">
@@ -288,7 +288,7 @@
         <div class="panel-head">
           <div class="panel-title">
             <h2>延迟分布</h2>
-            <p class="hint" id="latencyHint">单条审核耗时直方图（含 P50 / P95 参考线）</p>
+            <p class="hint" id="latencyHint">当前数据集单条决策耗时直方图（含 P50 / P95 参考线）</p>
           </div>
         </div>
         <div class="chart-box" id="latencyChart"></div>
@@ -319,7 +319,7 @@
       <div class="panel-head">
         <div class="panel-title">
           <h2 id="sourceTitle">来源细分</h2>
-          <p class="hint">不同数据集来源上的二分类准确率与 F1</p>
+          <p class="hint">当前数据集不同来源上的准确率与 F1</p>
         </div>
       </div>
       <div class="table-wrap" id="sourceTable"></div>
